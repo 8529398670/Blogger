@@ -8,19 +8,40 @@ secret.key.*
 config.yaml.bak
 .config.yaml.*.tmp
 data/
-*.db
-# A page's or lambda's own settings and data folder are part of its code, so
-# they are committed, wherever the pages/ and lambdas/ folders sit.
-!**/pages/*/config.yaml
-!**/lambdas/*/config.yaml
-!**/pages/*/data/
-!**/lambdas/*/data/
 .claude/
-# Compiled output.
-/target/
-dist/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 
-# What a development run leaves behind.
+# Written by the Dockerfile inside the image only (see app/core/layout.py).
+app/core/layout_pinned.py
+app/build_info.py
+
+# Python: bytecode, virtual environments, packaging and tool caches.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# scripts/run.sh's pid file, and the log of the background server
+# scripts/login.sh --background starts.
 .run/
 
 # Logs and stray temp files.
@@ -54,6 +75,16 @@ $RECYCLE.BIN/
 .#*
 \#*\#
 *.sublime-workspace
+
+# A page's or lambda's own settings and data folder are part of its code, so
+# they are committed, wherever the pages/ and lambdas/ folders sit.
+!**/pages/*/config.yaml
+!**/lambdas/*/config.yaml
+!**/pages/*/data/
+!**/lambdas/*/data/
+
+# Compiled output.
+/target/
 
 # What the browser tests install and leave behind.
 node_modules/

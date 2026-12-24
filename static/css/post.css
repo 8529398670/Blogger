@@ -1,0 +1,31 @@
+/* How a post looks, in the editor and on the public site (website/). Each sets
+   --ink, --quiet, --line, --fill and --link. */
+.post > :first-child { margin-top: 0; }
+.post > :last-child { margin-bottom: 0; }
+.post p, .post ul, .post ol, .post blockquote, .post pre, .post .table-scroll, .post > table, .post .math-display { margin: 0 0 1.25em; }
+.post h1, .post h2, .post h3, .post h4, .post h5, .post h6 { line-height: 1.25; margin: 1.9em 0 .6em; font-weight: 600; text-wrap: balance; }
+.post h1 { font-size: 1.75em; }
+.post h2 { font-size: 1.45em; }
+.post h3 { font-size: 1.2em; }
+.post h4, .post h5, .post h6 { font-size: 1em; }
+.post a { color: var(--link); }
+.post ul, .post ol { padding-left: 1.6em; }
+.post li > ul, .post li > ol { margin: .3em 0; }
+.post li + li { margin-top: .3em; }
+.post li.task { list-style: none; }
+.post li.task > input { margin: 0 .55em 0 -1.35em; width: 1em; height: 1em; vertical-align: -.1em; accent-color: var(--link); }
+.post blockquote { padding-left: 1.1em; border-left: 3px solid var(--line); color: var(--quiet); }
+.post blockquote > :last-child { margin-bottom: 0; }
+.post hr { border: 0; border-top: 1px solid var(--line); margin: 2.5em 0; opacity: 1; }
+.post img { display: block; max-width: 100%; height: auto; border-radius: 4px; margin-inline: auto; }
+.post code { font: .875em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--fill); color: inherit; padding: .12em .35em; border-radius: 3px; }
+.post pre { background: var(--fill); padding: 1em 1.15em; border-radius: 4px; overflow-x: auto; }
+.post pre code { display: block; padding: 0; background: none; white-space: pre; }
+.post mark { background: color-mix(in oklab, gold 42%, transparent); color: inherit; padding: 0 .12em; }
+.post .table-scroll { overflow-x: auto; }
+.post table { border-collapse: collapse; min-width: 50%; font-size: .94em; }
+.post th, .post td { padding: .45em .8em; border-bottom: 1px solid var(--line); vertical-align: top; min-width: 3.5em; }
+.post th { border-bottom-width: 2px; font-size: inherit; font-weight: 600; letter-spacing: normal; text-transform: none; color: inherit; }
+.post .math-display { overflow-x: auto; overflow-y: hidden; padding-block: .3em; }
+.post .katex-display { margin: 0; }
+.katex-error { color: #b3261e; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }

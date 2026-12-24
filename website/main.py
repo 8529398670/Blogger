@@ -1,0 +1,146 @@
+"""The routes. Each asks the editor and answers with a page: nothing is kept
+here but the site's own name, for the page shown while the editor restarts."""
+from __future__ import annotations
+
+import hashlib
+import mimetypes
+from pathlib import Path
+from typing import Any , Callable
+
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.requests import Request
+from starlette.responses import HTMLResponse , PlainTextResponse , RedirectResponse , Response , StreamingResponse
+from starlette.routing import Route
+
+from website import feeds
+from website.guard import Guard
+from website.pages import Pages , blog_path
+from website.source import Away , Missing , Source
+
+NOINDEX = { "x-robots-tag": "noindex, nofollow" }
+
+
+def static_files( root: Path ) -> dict[ str , Path ]:
+	"""Everything served under /static/. The renderer, the look of a post and
+	KaTeX are the editor's own copies, so a post looks the same in both."""
+	own = root / "website" / "static"
+	shared = root / "static"
+	files = { path.name: path for path in own.iterdir() if path.is_file() }
+	files[ "md.js" ] = shared / "js" / "md.js"
+	files[ "post.css" ] = shared / "css" / "post.css"
+	katex = shared / "vendor" / "katex"
+	for path in katex.rglob( "*" ):
+		if path.is_file():
+			files[ "vendor/katex/" + path.relative_to( katex ).as_posix() ] = path
+	return files
+
+
+def build( root: Path , source: Source ) -> Starlette:
+	paths = static_files( root )
+	pages = Pages( root , paths )
+	files = { name: path.read_bytes() for name , path in paths.items() }
+	tags = { name: '"' + hashlib.sha256( body ).hexdigest()[ :20 ] + '"' for name , body in files.items() }
+	mimetypes.add_type( "font/woff2" , ".woff2" )
+	known: dict[ str , Any ] = { "title": "" , "url": "" , "accent": "" }
+
+	async def ask( *parts: str , **query: str ) -> dict[ str , Any ]:
+		found = await run_in_threadpool( lambda: source.ask( *parts , **query ) )
+		known.update( found[ "site" ] )
+		return found
+
+	def page_of( request: Request ) -> str:
+		return request.query_params.get( "page" , "" )[ :8 ]
+
+	async def home( request: Request ) -> Response:
+		return HTMLResponse( pages.home( await ask( "home" , page=page_of( request ) ) ) )
+
+	async def blog( request: Request ) -> Response:
+		name , tag = request.path_params[ "name" ] , request.path_params.get( "tag" , "" )
+		found = await ask( "blogs" , name , tag=tag , page=page_of( request ) )
+		if "moved" in found:
+			suffix = request.url.path.split( "/" , 2 )[ 2: ]
+			return RedirectResponse( "/".join( [ blog_path( found[ "moved" ][ "blog" ] ) , *suffix ] ) , 301 )
+		return HTMLResponse( pages.blog( found ) )
+
+	async def post( request: Request ) -> Response:
+		found = await ask( "blogs" , request.path_params[ "name" ] , request.path_params[ "link" ] )
+		if "moved" in found:
+			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}" , 301 )
+		return HTMLResponse( pages.post( found ) , headers=None if found[ "post" ][ "listed" ] else NOINDEX )
+
+	def feed( title: str , description: str , home: str , found: dict[ str , Any ] ) -> Response:
+		site = found[ "site" ][ "url" ]
+		own = f"{site}{home.rstrip( '/' )}/feed.xml"
+		return Response( feeds.rss( title , description , site + home , own , site , found[ "posts" ] ) , media_type="application/rss+xml" )
+
+	async def site_feed( _request: Request ) -> Response:
+		found = await ask( "home" , feed="1" )
+		return feed( found[ "site" ][ "title" ] , found[ "site" ][ "description" ] , "/" , found )
+
+	async def blog_feed( request: Request ) -> Response:
+		found = await ask( "blogs" , request.path_params[ "name" ] , feed="1" )
+		if "moved" in found:
+			return RedirectResponse( blog_path( found[ "moved" ][ "blog" ] ) + "/feed.xml" , 301 )
+		about = found[ "blog" ]
+		return feed( about[ "title" ] or about[ "author" ] , about[ "description" ] , blog_path( about[ "name" ] ) , found )
+
+	async def sitemap( _request: Request ) -> Response:
+		found = await ask( "sitemap" )
+		return Response( feeds.sitemap( found[ "site" ][ "url" ] , found[ "blogs" ] , found[ "posts" ] ) , media_type="application/xml" )
+
+	async def robots( _request: Request ) -> Response:
+		return PlainTextResponse( feeds.robots( ( await ask( "site" ) )[ "site" ][ "url" ] ) )
+
+	async def icon( _request: Request ) -> Response:
+		return Response( await run_in_threadpool( source.icon ) , media_type="image/svg+xml" , headers={ "cache-control": "private, max-age=3600" } )
+
+	async def media( request: Request ) -> Response:
+		kind , length , pieces = await run_in_threadpool( source.picture , request.path_params[ "file_id" ] )
+		headers = { "cache-control": "private, max-age=600" , "content-length": length }
+		return StreamingResponse( pieces , media_type=kind , headers=headers )
+
+	async def static( request: Request ) -> Response:
+		name = request.path_params[ "path" ]
+		body = files.get( name )
+		if body is None:
+			raise Missing()
+		# Named by build in every page, so a copy can be kept.
+		headers = { "etag": tags[ name ] , "cache-control": "public, max-age=604800" if request.query_params.get( "v" ) == pages.build or name.endswith( ".woff2" ) else "no-cache" }
+		if request.headers.get( "if-none-match" ) == tags[ name ]:
+			return Response( status_code=304 , headers=headers )
+		return Response( body , media_type=mimetypes.guess_type( name )[ 0 ] or "application/octet-stream" , headers=headers )
+
+	async def health( _request: Request ) -> Response:
+		return PlainTextResponse( "ok\n" )
+
+	async def missing( _request: Request , _error: Exception ) -> Response:
+		return HTMLResponse( pages.message( known , "missing_title" , "missing" ) , 404 , headers=NOINDEX )
+
+	async def away( _request: Request , error: Exception ) -> Response:
+		print( f"[website] the editor is not answering: {error}" , flush=True )
+		return HTMLResponse( pages.message( known , "away_title" , "away" , refresh=True ) , 503 , headers={ **NOINDEX , "retry-after": "15" } )
+
+	table: list[ tuple[ str , Callable[ ... , Any ] ] ] = [
+		( "/" , home ) ,
+		( "/health" , health ) ,
+		( "/feed.xml" , site_feed ) ,
+		( "/sitemap.xml" , sitemap ) ,
+		( "/robots.txt" , robots ) ,
+		( "/icon.svg" , icon ) ,
+		( "/media/{file_id}" , media ) ,
+		( "/static/{path:path}" , static ) ,
+		( "/{name}" , blog ) ,
+		( "/{name}/feed.xml" , blog_feed ) ,
+		( "/{name}/tag/{tag}" , blog ) ,
+		( "/{name}/{link}" , post ) ,
+	]
+	app = Starlette(
+		routes=[ Route( path , endpoint ) for path , endpoint in table ] ,
+		middleware=[ Middleware( Guard ) ] ,
+		exception_handlers={ Missing: missing , 404: missing , Away: away } ,
+	)
+	# A redirect it made up would be to whatever Host the visitor sent.
+	app.router.redirect_slashes = False
+	return app

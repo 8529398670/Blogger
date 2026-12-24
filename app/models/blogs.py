@@ -1,0 +1,200 @@
+"""Blogs. Every account has one, at /<name> on the public site.
+
+The record is keyed by the account's id. An account that has never saved its
+blog's settings or published has no record yet: blog_of answers what it would
+get, and ensure_tx writes that down the first time something needs it.
+
+A blog that changes its name keeps the old one, so links to it still arrive
+(find_tx), and nobody else can take it.
+"""
+from __future__ import annotations
+
+import re
+import threading
+from dataclasses import dataclass , field
+from typing import Any
+
+from app.core.db import BUCKET_BLOGS , BUCKET_USERS , Record , Store , Transaction
+from app.core.error_codes import CODE_CONFLICT , CODE_INVALID , Coded
+from app.models import to_iso , utc_now
+from app.models.post_text import slug_from
+from app.models.user_data import CopyOptions , IDMap , PartReport , register_user_data
+from app.models.users import User
+
+NAME = re.compile( r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])" )
+NAME_RULE = "a blog's name is 2-40 lowercase letters, digits and dashes, and starts and ends with a letter or digit"
+TITLE_MAX = 120
+DESCRIPTION_MAX = 500
+OLD_NAMES_MAX = 10
+
+# The public site's own paths, and words that would read as part of it.
+RESERVED = frozenset( {
+	"about" , "admin" , "api" , "app" , "assets" , "blog" , "blogs" , "css" , "feed" , "feeds" , "font" , "fonts" , "health" ,
+	"help" , "home" , "icon" , "icons" , "images" , "img" , "index" , "js" , "legal" , "login" , "logout" , "media" , "new" ,
+	"page" , "post" , "posts" , "privacy" , "robots" , "rss" , "search" , "settings" , "sign-in" , "signin" , "signup" ,
+	"sitemap" , "static" , "tag" , "tags" , "terms" , "theme" , "user" , "users" , "vendor" , "write" , "www" ,
+} )
+
+
+# Counts every write to a post or blog in this process, so what is worked out
+# from them (public_socket's index) knows when to look again.
+_generation = 0
+_generation_lock = threading.Lock()
+
+
+def generation() -> int:
+	return _generation
+
+
+def changed() -> None:
+	global _generation
+	with _generation_lock:
+		_generation += 1
+
+
+@dataclass
+class Blog:
+	user_id: int
+	name: str
+	title: str
+	description: str = ""
+	old_names: list[ str ] = field( default_factory=list )
+	created_at: str = ""
+
+	def to_record( self ) -> Record:
+		return {
+			"id": self.user_id ,
+			"user_id": self.user_id ,
+			"name": self.name ,
+			"title": self.title ,
+			"description": self.description ,
+			"old_names": self.old_names ,
+			"created_at": self.created_at ,
+		}
+
+	@classmethod
+	def from_record( cls , record: Record ) -> "Blog":
+		return cls(
+			user_id=record[ "user_id" ] ,
+			name=record[ "name" ] ,
+			title=record.get( "title" , "" ) ,
+			description=record.get( "description" , "" ) ,
+			old_names=list( record.get( "old_names" ) or [] ) ,
+			created_at=record.get( "created_at" , "" ) ,
+		)
+
+
+def _names_taken( tx: Transaction , besides: int ) -> set[ str ]:
+	taken = set( RESERVED )
+	for _ , record in tx.all( BUCKET_BLOGS ):
+		if record[ "user_id" ] != besides:
+			taken.add( record[ "name" ] )
+			taken.update( record.get( "old_names" ) or [] )
+	return taken
+
+
+def _free_name( tx: Transaction , user_id: int , wanted: str ) -> str:
+	base = slug_from( wanted , 34 )
+	if len( base ) < 2:
+		base = f"blog-{user_id}"
+	taken = _names_taken( tx , user_id )
+	name , number = base , 1
+	while name in taken:
+		number += 1
+		name = f"{base}-{number}"
+	return name
+
+
+def of_tx( tx: Transaction , user: User ) -> tuple[ Blog , bool ]:
+	"""An account's blog, and whether it is written down yet."""
+	record = tx.get( BUCKET_BLOGS , user.id )
+	if record is not None:
+		return Blog.from_record( record ) , True
+	return Blog( user.id , _free_name( tx , user.id , user.display_name ) , user.display_name ) , False
+
+
+def blog_of( store: Store , user: User ) -> Blog:
+	with store.reading() as tx:
+		return of_tx( tx , user )[ 0 ]
+
+
+def ensure_tx( tx: Transaction , user_id: int ) -> Blog:
+	"""The account's blog, written down if this is the first need of it."""
+	record = tx.get( BUCKET_USERS , user_id )
+	if record is None:
+		raise Coded( 404 , "not_found" , "no such user" )
+	blog , kept = of_tx( tx , User.from_record( record ) )
+	if not kept:
+		blog.created_at = to_iso( utc_now() ) or ""
+		tx.put( BUCKET_BLOGS , user_id , blog.to_record() )
+	return blog
+
+
+def save( store: Store , user_id: int , name: str | None , title: str | None , description: str | None ) -> Blog:
+	"""Change what is given. A new name keeps the old one pointing here."""
+	with store.transaction() as tx:
+		blog = ensure_tx( tx , user_id )
+		if name is not None and name != blog.name:
+			if not NAME.fullmatch( name ):
+				raise Coded( 400 , CODE_INVALID , NAME_RULE )
+			if name in _names_taken( tx , user_id ):
+				raise Coded( 409 , CODE_CONFLICT , "that blog name is taken" )
+			blog.old_names = [ old for old in [ blog.name , *blog.old_names ] if old != name ][ :OLD_NAMES_MAX ]
+			blog.name = name
+		if title is not None:
+			blog.title = title.strip()[ :TITLE_MAX ]
+		if description is not None:
+			blog.description = description.strip()[ :DESCRIPTION_MAX ]
+		tx.put( BUCKET_BLOGS , user_id , blog.to_record() )
+	changed()
+	return blog
+
+
+# -- an account's copy, and its move to another instance -----------------------
+
+
+def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] ) -> PartReport:
+	"""The source's blog made to_user's, unless they have one: theirs stays."""
+	report = PartReport()
+	if tx.get( BUCKET_BLOGS , to_user.id ) is not None:
+		report.skipped = 1
+		return report
+	name , title , description = ( str( record.get( key ) or "" ) for key in ( "name" , "title" , "description" ) )
+	made = Blog(
+		user_id=to_user.id ,
+		name=_free_name( tx , to_user.id , name ) ,
+		title=title[ :TITLE_MAX ] or to_user.display_name ,
+		description=description[ :DESCRIPTION_MAX ] ,
+		created_at=to_iso( utc_now() ) or "" ,
+	)
+	tx.put( BUCKET_BLOGS , to_user.id , made.to_record() )
+	tx.after_commit( changed )
+	report.copied = 1
+	return report
+
+
+def _copy( tx: Transaction , from_user: User , to_user: User , ids: IDMap , options: CopyOptions ) -> PartReport:
+	record = tx.get( BUCKET_BLOGS , from_user.id )
+	return PartReport() if record is None else _add( tx , to_user , record )
+
+
+def _export( tx: Transaction , user: User , out: Any ) -> None:
+	record = tx.get( BUCKET_BLOGS , user.id )
+	if record is not None:
+		out.write( record )
+
+
+def _import( tx: Transaction , user: User , reader: Any , ids: IDMap , options: CopyOptions ) -> PartReport:
+	total = PartReport()
+	for record in reader:
+		report = _add( tx , user , record )
+		total.copied += report.copied
+		total.skipped += report.skipped
+	return total
+
+
+def _left( tx: Transaction , user: User ) -> None:
+	tx.delete( BUCKET_BLOGS , user.id )
+
+
+register_user_data( "blogs" , _copy , export=_export , import_=_import , left=_left , not_mirrored="a blog has one address and one author" )

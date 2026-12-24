@@ -1,0 +1,56 @@
+"""Your blog's name, title and description. Rules in app/models/blogs.py."""
+from __future__ import annotations
+
+from typing import Annotated
+
+from msgspec import Meta
+from starlette.requests import Request
+
+from app.apidocs import Reply , route
+from app.apidocs import Request as RequestType
+from app.core.logs import KIND_ADMIN
+from app.core.security import actor_from
+from app.models import blogs as models
+from app.routes.helpers import get_config , get_store
+from app.routes.logs import audit
+
+
+class Blog( Reply ):
+	name: Annotated[ str , Meta( description="Its address on the public site: /<name>." ) ]
+	title: str
+	description: str
+	url: Annotated[ str , Meta( description="Where readers find it." ) ]
+	site_url: Annotated[ str , Meta( description="The public site's own address (website.public_url)." ) ]
+
+
+def _row( request: Request , blog: models.Blog ) -> Blog:
+	site = get_config( request ).website.public_url
+	return Blog( name=blog.name , title=blog.title , description=blog.description , url=f"{site}/{blog.name}" , site_url=site )
+
+
+@route(
+	"GET /api/blog" , summary="Your blog" ,
+	tag="Blog" ,
+	description="Your blog's name, title, description and address. Every account has one blog." ,
+	mcp="get_blog" , read_only=True ,
+)
+def get_blog( request: Request ) -> Blog:
+	return _row( request , models.blog_of( get_store( request ) , actor_from( request ).user ) )
+
+
+class SaveBlog( RequestType ):
+	name: Annotated[ str | None , Meta( description="2-40 lowercase letters, digits and dashes. The old name redirects to the new one." ) ] = None
+	title: Annotated[ str , Meta( max_length=models.TITLE_MAX ) ] | None = None
+	description: Annotated[ str , Meta( max_length=models.DESCRIPTION_MAX ) ] | None = None
+
+
+@route(
+	"POST /api/blog" , summary="Change your blog" ,
+	tag="Blog" , errors=( 409 , ) ,
+	description="Set your blog's name, title or description. What is left out stays as it is." ,
+	mcp="update_blog" ,
+)
+def save_blog( request: Request , body: SaveBlog ) -> Blog:
+	blog = models.save( get_store( request ) , actor_from( request ).user.id , body.name , body.title , body.description )
+	audit( request , KIND_ADMIN , "blog changed" , { "user_id": blog.user_id , "name": blog.name } )
+	return _row( request , blog )
