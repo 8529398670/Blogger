@@ -32,7 +32,9 @@ class _Connection( http.client.HTTPConnection ):
 
 
 class Source:
-	"""One per process. Every method blocks: call it from a worker thread."""
+	"""One per process. Every method blocks: call it from a worker thread.
+	host is the address the visitor asked for, by which the editor knows whose
+	site to answer with (app/core/sites.py)."""
 
 	def __init__( self , path: str ) -> None:
 		self.path = path
@@ -68,9 +70,9 @@ class Source:
 	def ask( self , *parts: str , **query: str ) -> dict[ str , Any ]:
 		return json.loads( self._read( *parts , **query )[ 1 ] )
 
-	def tell( self , report: dict[ str , Any ] ) -> None:
+	def tell( self , report: dict[ str , Any ] , host: str ) -> None:
 		"""One report from a reader's browser (static/reads.js)."""
-		connection , response = self._open( "reads" , told=json.dumps( report ).encode( "utf-8" ) )
+		connection , response = self._open( "reads" , told=json.dumps( report ).encode( "utf-8" ) , host=host )
 		connection.close()
 		response.close()
 
@@ -78,9 +80,9 @@ class Source:
 		"""Its type and its bytes."""
 		return self._read( "icons" , name )
 
-	def picture( self , file_id: str ) -> tuple[ str , str , Iterator[ bytes ] ]:
+	def picture( self , file_id: str , host: str ) -> tuple[ str , str , Iterator[ bytes ] ]:
 		"""Its type, its length, and its bytes."""
-		connection , response = self._open( "pictures" , file_id )
+		connection , response = self._open( "pictures" , file_id , host=host )
 
 		def pieces() -> Iterator[ bytes ]:
 			try:

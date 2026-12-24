@@ -840,7 +840,7 @@ def repo_file( cfg: "Config" , path: str ) -> str:
 	return cfg.repo + "/blob/HEAD/" + path.lstrip( "/" )
 
 
-def _valid_public_url( value: str ) -> bool:
+def valid_public_url( value: str ) -> bool:
 	if value == "":
 		return True
 	try:
@@ -923,7 +923,7 @@ def validate( file: File ) -> list[ str ]:
 	check( server.host.strip() != "" , "server.host must not be empty" )
 	check( 1 <= server.port <= 65535 , f"server.port must be 1-65535, got {server.port}" )
 	check(
-		_valid_public_url( server.public_url ) ,
+		valid_public_url( server.public_url ) ,
 		f"server.public_url {server.public_url!r} must be empty or a bare origin like "
 		"https://app.example.com (http or https, a plain hostname or IP, optional port, no path)" ,
 	)
@@ -983,7 +983,7 @@ def validate( file: File ) -> list[ str ]:
 	check( website.container != file.docker.container , "website.container must not be docker.container: they are two containers" )
 	check( 1 <= website.published_port <= 65535 , f"website.published_port must be 1-65535, got {website.published_port}" )
 	check(
-		_valid_public_url( website.public_url ) ,
+		valid_public_url( website.public_url ) ,
 		f"website.public_url {website.public_url!r} must be empty or a bare origin like https://blog.example.com (no path)" ,
 	)
 	check( len( website.title ) <= 120 , "website.title must be 120 characters or fewer" )

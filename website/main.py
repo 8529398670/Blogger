@@ -1,5 +1,5 @@
 """The routes. Each asks the editor and answers with a page: nothing is kept
-here but the site's own name, for the page shown while the editor restarts."""
+here but each site's own name, for the page shown while the editor restarts."""
 from __future__ import annotations
 
 import hashlib
@@ -40,6 +40,10 @@ register_url_convertor( "signed_file" , SignedFile() )
 # Crawlers that run a page's scripts and say who they are.
 BOTS = re.compile( r"(?<!cu)bot\b|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|monitor" , re.IGNORECASE )
 REPORT_MAX = 1024
+# Longer than any host name is.
+HOST_MAX = 300
+# How many addresses' names are kept: anyone can make one up.
+KNOWN_MAX = 100
 
 NOINDEX = { "x-robots-tag": "noindex, nofollow" }
 
@@ -67,11 +71,21 @@ def build( root: Path , source: Source ) -> Starlette:
 	tags = { name: '"' + hashlib.sha256( body ).hexdigest()[ :20 ] + '"' for name , body in files.items() }
 	mimetypes.add_type( "font/woff2" , ".woff2" )
 	reports = Counter( REPORTS )
-	known: dict[ str , Any ] = { "title": "" , "url": "" , "accent": "" }
+	# By the address asked for: one site's name is never shown at another's.
+	known: dict[ str , dict[ str , Any ] ] = {}
 
-	async def ask( *parts: str , **query: str ) -> dict[ str , Any ]:
-		found = await run_in_threadpool( lambda: source.ask( *parts , **query ) )
-		known.update( found[ "site" ] )
+	def host_of( request: Request ) -> str:
+		return request.headers.get( "host" , "" )[ :HOST_MAX ].lower()
+
+	def known_of( request: Request ) -> dict[ str , Any ]:
+		return known.get( host_of( request ) , { "title": "" , "url": "" , "accent": "" } )
+
+	async def ask( request: Request , *parts: str , **query: str ) -> dict[ str , Any ]:
+		host = host_of( request )
+		found = await run_in_threadpool( lambda: source.ask( *parts , host=host , **query ) )
+		if len( known ) >= KNOWN_MAX and host not in known:
+			known.clear()
+		known[ host ] = found[ "site" ]
 		return found
 
 	def page_of( request: Request ) -> str:
@@ -84,12 +98,12 @@ def build( root: Path , source: Source ) -> Starlette:
 		return name or ROOT
 
 	async def home( request: Request ) -> Response:
-		found = await ask( "home" , page=page_of( request ) )
+		found = await ask( request , "home" , page=page_of( request ) )
 		return HTMLResponse( pages.blog( found ) if "blog" in found else pages.home( found ) )
 
 	async def blog( request: Request ) -> Response:
 		name , tag = name_of( request ) , request.path_params.get( "tag" , "" )
-		found = await ask( "blogs" , name , tag=tag , page=page_of( request ) )
+		found = await ask( request , "blogs" , name , tag=tag , page=page_of( request ) )
 		if "moved" in found:
 			moved = found[ "moved" ][ "blog" ]
 			return RedirectResponse( tag_path( moved , tag ) if tag else blog_home( moved ) , 301 )
@@ -105,7 +119,7 @@ def build( root: Path , source: Source ) -> Starlette:
 			return await post( request )
 
 	async def post( request: Request ) -> Response:
-		found = await ask( "blogs" , name_of( request ) , request.path_params[ "link" ] )
+		found = await ask( request , "blogs" , name_of( request ) , request.path_params[ "link" ] )
 		if "moved" in found:
 			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}" , 301 )
 		return HTMLResponse( pages.post( found ) , headers=None if found[ "post" ][ "listed" ] else NOINDEX )
@@ -113,7 +127,7 @@ def build( root: Path , source: Source ) -> Starlette:
 	async def signed_file( request: Request ) -> Response:
 		"""The words a signature is of, or the signature, as files gpg takes."""
 		name , ( link , _ , kind ) = name_of( request ) , request.path_params[ "file" ].rpartition( "." )
-		found = await ask( "blogs" , name , link )
+		found = await ask( request , "blogs" , name , link )
 		if "moved" in found:
 			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}.{kind}" , 301 )
 		if found[ "signed" ] is None:
@@ -124,7 +138,7 @@ def build( root: Path , source: Source ) -> Starlette:
 		return Response( found[ "signed" ][ "signature" ] + "\n" , media_type="application/pgp-signature" , headers={ **headers , "content-disposition": f'attachment; filename="{link}.asc"' } )
 
 	async def blog_key( request: Request ) -> Response:
-		found = await ask( "keys" , name_of( request ) , fingerprint=request.query_params.get( "fingerprint" , "" )[ :64 ] )
+		found = await ask( request , "keys" , name_of( request ) , fingerprint=request.query_params.get( "fingerprint" , "" )[ :64 ] )
 		if "moved" in found:
 			return RedirectResponse( blog_path( found[ "moved" ][ "blog" ] ) + "/key.asc" , 301 )
 		return Response( found[ "public_key" ] + "\n" , media_type="application/pgp-keys" , headers={ "content-disposition": f'attachment; filename="{found[ "fingerprint" ]}.asc"' } )
@@ -138,31 +152,31 @@ def build( root: Path , source: Source ) -> Starlette:
 		about = found[ "blog" ]
 		return feed( about[ "title" ] or about[ "author" ] , about[ "description" ] , blog_home( about[ "name" ] ) , found )
 
-	async def site_feed( _request: Request ) -> Response:
-		found = await ask( "home" , feed="1" )
+	async def site_feed( request: Request ) -> Response:
+		found = await ask( request , "home" , feed="1" )
 		if "blog" in found:
 			return feed_of( found )
 		return feed( found[ "site" ][ "title" ] , found[ "site" ][ "description" ] , "/" , found )
 
 	async def blog_feed( request: Request ) -> Response:
-		found = await ask( "blogs" , request.path_params[ "name" ] , feed="1" )
+		found = await ask( request , "blogs" , request.path_params[ "name" ] , feed="1" )
 		if "moved" in found:
 			return RedirectResponse( blog_path( found[ "moved" ][ "blog" ] ) + "/feed.xml" , 301 )
 		return feed_of( found )
 
-	async def sitemap( _request: Request ) -> Response:
-		found = await ask( "sitemap" )
+	async def sitemap( request: Request ) -> Response:
+		found = await ask( request , "sitemap" )
 		return Response( feeds.sitemap( found[ "site" ][ "url" ] , found[ "blogs" ] , found[ "posts" ] ) , media_type="application/xml" )
 
-	async def robots( _request: Request ) -> Response:
-		return PlainTextResponse( feeds.robots( ( await ask( "site" ) )[ "site" ][ "url" ] ) )
+	async def robots( request: Request ) -> Response:
+		return PlainTextResponse( feeds.robots( ( await ask( request , "site" ) )[ "site" ][ "url" ] ) )
 
 	async def icon( request: Request ) -> Response:
 		kind , body = await run_in_threadpool( source.icon , request.url.path[ 1: ] )
 		return Response( body , media_type=kind , headers={ "cache-control": "private, max-age=3600" } )
 
 	async def media( request: Request ) -> Response:
-		kind , length , pieces = await run_in_threadpool( source.picture , request.path_params[ "file_id" ] )
+		kind , length , pieces = await run_in_threadpool( source.picture , request.path_params[ "file_id" ] , host_of( request ) )
 		headers = { "cache-control": "private, max-age=600" , "content-length": length }
 		return StreamingResponse( pieces , media_type=kind , headers=headers )
 
@@ -190,23 +204,23 @@ def build( root: Path , source: Source ) -> Starlette:
 		try:
 			report = json.loads( await request.body() )
 			wanted = { key: report[ key ] for key in ( "blog" , "link" , "visitor" , "seconds" ) }
-			await run_in_threadpool( source.tell , wanted )
+			await run_in_threadpool( source.tell , wanted , host_of( request ) )
 		except ( ValueError , RecursionError , KeyError , TypeError , Missing , Away ):
 			pass
 		return done
 
-	async def visits( _request: Request ) -> Response:
-		return HTMLResponse( pages.visits( ( await ask( "site" ) )[ "site" ] ) , headers=NOINDEX )
+	async def visits( request: Request ) -> Response:
+		return HTMLResponse( pages.visits( ( await ask( request , "site" ) )[ "site" ] ) , headers=NOINDEX )
 
 	async def health( _request: Request ) -> Response:
 		return PlainTextResponse( "ok\n" )
 
-	async def missing( _request: Request , _error: Exception ) -> Response:
-		return HTMLResponse( pages.message( known , "missing_title" , "missing" ) , 404 , headers=NOINDEX )
+	async def missing( request: Request , _error: Exception ) -> Response:
+		return HTMLResponse( pages.message( known_of( request ) , "missing_title" , "missing" ) , 404 , headers=NOINDEX )
 
-	async def away( _request: Request , error: Exception ) -> Response:
+	async def away( request: Request , error: Exception ) -> Response:
 		print( f"[website] the editor is not answering: {error}" , flush=True )
-		return HTMLResponse( pages.message( known , "away_title" , "away" , refresh=True ) , 503 , headers={ **NOINDEX , "retry-after": "15" } )
+		return HTMLResponse( pages.message( known_of( request ) , "away_title" , "away" , refresh=True ) , 503 , headers={ **NOINDEX , "retry-after": "15" } )
 
 	# "settings" is a name no blog can have (app/models/blogs.py).
 	table: list[ tuple[ str , Callable[ ... , Any ] ] ] = [

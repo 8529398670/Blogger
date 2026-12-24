@@ -22,9 +22,10 @@ const Blog = {
 		Dom.get( "blog-description" ).value = blog.description;
 		Dom.get( "blog-show-views" ).checked = blog.show_views;
 		Dom.text( Dom.get( "blog-address" ) , blog.site_url + "/" );
+		Dom.show( Dom.get( "blog-no-site" ) , blog.site_url === "" );
 		[ "blog-view" , "posts-view-blog" ].forEach( ( id ) => {
 			Dom.get( id ).setAttribute( "href" , blog.url );
-			Dom.show( Dom.get( id ) , true );
+			Dom.show( Dom.get( id ) , blog.url !== "" );
 		} );
 	},
 

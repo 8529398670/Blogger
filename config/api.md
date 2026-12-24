@@ -579,9 +579,9 @@ Your blog's name, title, description, address, and whether readers see view coun
 | `may_be_root` | boolean | yes |  | Whether name may be empty: only the owner's. |
 | `name` | string | yes |  | Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>. |
 | `show_views` | boolean | yes |  | Whether readers see how often the blog and its posts were viewed. A post can say otherwise. |
-| `site_url` | string | yes |  | The public site's own address (website.public_url). |
+| `site_url` | string | yes |  | The public site's own address. Empty when the instance has none. |
 | `title` | string | yes |  |  |
-| `url` | string | yes |  | Where readers find it. |
+| `url` | string | yes |  | Where readers find it. Empty when the instance has no public site. |
 
 ### POST /api/blog
 
@@ -613,9 +613,9 @@ Set your blog's name, title or description, or whether readers see view counts. 
 | `may_be_root` | boolean | yes |  | Whether name may be empty: only the owner's. |
 | `name` | string | yes |  | Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>. |
 | `show_views` | boolean | yes |  | Whether readers see how often the blog and its posts were viewed. A post can say otherwise. |
-| `site_url` | string | yes |  | The public site's own address (website.public_url). |
+| `site_url` | string | yes |  | The public site's own address. Empty when the instance has none. |
 | `title` | string | yes |  |  |
-| `url` | string | yes |  | Where readers find it. |
+| `url` | string | yes |  | Where readers find it. Empty when the instance has no public site. |
 
 ### GET /api/pgp-key
 
@@ -5126,6 +5126,7 @@ Text, as `text/plain`.
 | POST | [`/api/owner/instances/{iid}/limits`](#post-apiownerinstancesiidlimits) | Set an instance's limits | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/rename`](#post-apiownerinstancesiidrename) | Rename an instance | browser session or API key, admins |
 | POST | [`/api/owner/instances/{iid}/restore`](#post-apiownerinstancesiidrestore) | Bring an archived instance back | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/site`](#post-apiownerinstancesiidsite) | Set an instance's public address | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/users/{user_id}/move`](#post-apiownerinstancesiidusersuser_idmove) | Move an account to another instance | browser session or API key, admins |
 | GET | [`/api/owner/storage`](#get-apiownerstorage) | The disk, and each instance's share | browser session only, the owner |
 
@@ -5484,6 +5485,36 @@ Bring an archived instance back
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### POST /api/owner/instances/{iid}/site
+
+Set an instance's public address
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `description` | string | no | at most 500 characters | A line under it. Empty uses website.description. |
+| `title` | string | no | at most 120 characters | The name at the top. Empty uses website.title. |
+| `url` | string | yes | at most 200 characters | The address readers use, such as https://blog.example.com. Empty takes the instance off it. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### POST /api/owner/instances/{iid}/users/{user_id}/move
 
 Move an account to another instance
@@ -5666,6 +5697,11 @@ The shapes the routes above refer to by name.
 | `limits.requests_per_minute` | integer | yes | at least 0 | Requests per minute. 0 uses the server's default. |
 | `limits.storage_bytes` | integer | yes | at least 0 | File bytes allowed. 0 uses the server's default. |
 | `name` | string | yes |  |  |
+| `public_url` | string | yes |  | Where readers find its public posts. Empty when they cannot. |
+| `site` | object | yes |  |  |
+| `site.description` | string | yes |  | A line under it. Empty uses website.description. |
+| `site.title` | string | yes |  | The name at the top. Empty uses website.title. |
+| `site.url` | string | yes |  | Its own address. Empty when it has none. |
 | `status` | string | yes |  |  |
 
 ### InviteLink

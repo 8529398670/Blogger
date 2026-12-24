@@ -75,7 +75,7 @@ const Stats = {
 		Dom.text( Dom.get( "stats-name" ) , I18n.get( site ? "stats.table_blog" : "stats.table_post" ) );
 		if ( Blog.saved ) {
 			Dom.get( "stats-uncount" ).setAttribute( "href" , Blog.saved.site_url + "/settings/visits" );
-			Dom.show( Dom.get( "stats-uncount" ) , true );
+			Dom.show( Dom.get( "stats-uncount" ) , Blog.saved.site_url !== "" );
 		}
 		this.renderChart();
 		if ( post === null ) await this.renderTable();

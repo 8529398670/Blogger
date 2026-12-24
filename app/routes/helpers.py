@@ -20,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from app.apidocs.route import QUERY , Reply , Request as RequestType
+from app.core import sites
 from app.core.config import Config
 from app.core.config_live import Holder
 from app.core.db import Store
@@ -74,6 +75,14 @@ def get_store( request: Request ) -> Store:
 
 def get_settings( request: Request ) -> Holder:
 	return request.app.state.settings
+
+
+def public_site( request: Request ) -> str:
+	"""The address of the caller's instance's public site, or "" when readers
+	cannot reach it."""
+	from app.core.security import manager_from , scope_from  # here: security imports this module's neighbours
+
+	return sites.site_of( manager_from( request ) , get_config( request ).website , scope_from( request ) or "" ).url
 
 
 def get_config( request: Request ) -> Config:

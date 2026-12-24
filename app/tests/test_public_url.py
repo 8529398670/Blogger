@@ -16,12 +16,12 @@ class PublicURLTest( unittest.TestCase ):
 			"https://a b" , "https://a<b" , "https://a>b" , "https://a!b" , "https://(a)" ,
 			"ftp://a.example.com" , "https://a.example.com/path" , "https://a.example.com:port" ,
 		):
-			self.assertFalse( config._valid_public_url( value ) , value )
+			self.assertFalse( config.valid_public_url( value ) , value )
 		for value in (
 			"" , "https://app.example.com" , "https://app.example.com:8443/" , "http://[::1]:8080" ,
 			"http://127.0.0.1:3000" , "http://localhost:8080" ,
 		):
-			self.assertTrue( config._valid_public_url( value ) , value )
+			self.assertTrue( config.valid_public_url( value ) , value )
 
 	def test_a_trusted_proxy_range_is_narrow( self ) -> None:
 		"""S13: server.trusted_proxies refuses any range that trusts far more

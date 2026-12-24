@@ -534,6 +534,32 @@
           "name": {
             "type": "string"
           },
+          "public_url": {
+            "description": "Where readers find its public posts. Empty when they cannot.",
+            "type": "string"
+          },
+          "site": {
+            "properties": {
+              "description": {
+                "description": "A line under it. Empty uses website.description.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The name at the top. Empty uses website.title.",
+                "type": "string"
+              },
+              "url": {
+                "description": "Its own address. Empty when it has none.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "description",
+              "title",
+              "url"
+            ],
+            "type": "object"
+          },
           "status": {
             "type": "string"
           }
@@ -546,6 +572,8 @@
           "iid",
           "limits",
           "name",
+          "public_url",
+          "site",
           "status"
         ],
         "type": "object"
@@ -9394,14 +9422,14 @@
                       "type": "boolean"
                     },
                     "site_url": {
-                      "description": "The public site's own address (website.public_url).",
+                      "description": "The public site's own address. Empty when the instance has none.",
                       "type": "string"
                     },
                     "title": {
                       "type": "string"
                     },
                     "url": {
-                      "description": "Where readers find it.",
+                      "description": "Where readers find it. Empty when the instance has no public site.",
                       "type": "string"
                     }
                   },
@@ -9513,14 +9541,14 @@
                       "type": "boolean"
                     },
                     "site_url": {
-                      "description": "The public site's own address (website.public_url).",
+                      "description": "The public site's own address. Empty when the instance has none.",
                       "type": "string"
                     },
                     "title": {
                       "type": "string"
                     },
                     "url": {
-                      "description": "Where readers find it.",
+                      "description": "Where readers find it. Empty when the instance has no public site.",
                       "type": "string"
                     }
                   },
@@ -15177,6 +15205,109 @@
           }
         ],
         "summary": "Bring an archived instance back",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/site": {
+      "post": {
+        "operationId": "post_api_owner_instances_iid_site",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "description": {
+                    "description": "A line under it. Empty uses website.description.",
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The name at the top. Empty uses website.title.",
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "The address readers use, such as https://blog.example.com. Empty takes the instance off it.",
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Set an instance's public address",
         "tags": [
           "Instances"
         ],

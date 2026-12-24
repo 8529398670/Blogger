@@ -74,6 +74,7 @@ const Instances = {
 		Dom.swap( body , ...listing.instances.map( ( instance ) => Dom.el( "tr" , { attrs: { "data-key": "instance-" + instance.iid } , children: [
 			Dom.el( "td" , { children: [
 				Dom.el( "div" , { text: instance.name } ),
+				this.address( instance ),
 				Dom.el( "div" , { class: "small text-body-secondary font-monospace" , text: instance.iid } ),
 			] } ),
 			Dom.el( "td" , { children: [ this.status( instance ) ] } ),
@@ -89,6 +90,12 @@ const Instances = {
 	status( instance ) {
 		const tone = { active: "success" , archived: "secondary" , offline: "warning" }[ instance.status ] || "secondary";
 		return Dom.badge( I18n.get( "instances.status_" + instance.status ) || instance.status , tone );
+	},
+
+	// Where its public posts are, or that they are nowhere.
+	address( instance ) {
+		if ( !instance.public_url ) return Dom.el( "div" , { class: "small text-body-secondary" , text: I18n.get( "instances.site_none" ) } );
+		return Dom.el( "a" , { class: "d-block small text-nowrap" , text: instance.public_url.replace( /^https?:\/\// , "" ) , attrs: { href: instance.public_url , target: "_blank" , rel: "noopener" } } );
 	},
 
 	button( key , run , danger ) {
@@ -109,6 +116,7 @@ const Instances = {
 			active ? this.button( "instances.enter_button" , () => this.handOff( Api.enterInstance( instance.iid ) ) ) : null,
 			active ? this.button( "instances.admins_button" , () => this.onAdmins( instance ) ) : null,
 			this.button( "instances.rename_button" , () => this.onRename( instance ) ),
+			active ? this.button( "instances.site_button" , () => this.onSite( instance ) ) : null,
 			this.button( "instances.limits_button" , () => this.onLimits( instance ) ),
 			this.button( "instances.sign_in_button" , () => this.onOverrides( instance ) ),
 			this.button( "instances.export_button" , () => this.onExport( instance ) ),
@@ -140,6 +148,20 @@ const Instances = {
 			title: I18n.get( "instances.rename_heading" ),
 			fields: [ { name: "name" , label: I18n.get( "instances.name_label" ) , value: instance.name , required: true , maxLength: 80 } ],
 			save: ( values ) => Api.renameInstance( instance.iid , values.name.trim() ),
+		} );
+		if ( saved ) await this.refresh();
+	},
+
+	// The address its public posts are at, and what the site is called there.
+	async onSite( instance ) {
+		const saved = await Dom.form( {
+			title: I18n.get( "instances.site_heading" ).replace( "{name}" , () => instance.name ),
+			fields: [
+				{ name: "url" , label: I18n.get( "instances.site_url_label" ) , value: instance.site.url , maxLength: 200 , placeholder: "https://blog.example.com" , help: I18n.get( "instances.site_url_help" ) },
+				{ name: "title" , label: I18n.get( "instances.site_title_label" ) , value: instance.site.title , maxLength: 120 , help: I18n.get( "instances.site_default_help" ) },
+				{ name: "description" , label: I18n.get( "instances.site_description_label" ) , value: instance.site.description , maxLength: 500 , help: I18n.get( "instances.site_default_help" ) },
+			],
+			save: ( values ) => Api.setInstanceSite( instance.iid , values ),
 		} );
 		if ( saved ) await this.refresh();
 	},

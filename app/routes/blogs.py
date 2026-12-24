@@ -12,7 +12,7 @@ from app.core.logs import KIND_ADMIN
 from app.core.security import actor_from
 from app.models import blogs as models
 from app.models.users import get_owner_id
-from app.routes.helpers import get_config , get_store
+from app.routes.helpers import get_store , public_site
 from app.routes.logs import audit
 
 
@@ -22,13 +22,13 @@ class Blog( Reply ):
 	title: str
 	description: str
 	show_views: Annotated[ bool , Meta( description="Whether readers see how often the blog and its posts were viewed. A post can say otherwise." ) ]
-	url: Annotated[ str , Meta( description="Where readers find it." ) ]
-	site_url: Annotated[ str , Meta( description="The public site's own address (website.public_url)." ) ]
+	url: Annotated[ str , Meta( description="Where readers find it. Empty when the instance has no public site." ) ]
+	site_url: Annotated[ str , Meta( description="The public site's own address. Empty when the instance has none." ) ]
 
 
 def _row( request: Request , blog: models.Blog ) -> Blog:
-	site = get_config( request ).website.public_url
-	return Blog( name=blog.name , may_be_root=get_owner_id( get_store( request ) ) == blog.user_id , title=blog.title , description=blog.description , show_views=blog.show_views , url=f"{site}/{blog.name}" , site_url=site )
+	site = public_site( request )
+	return Blog( name=blog.name , may_be_root=get_owner_id( get_store( request ) ) == blog.user_id , title=blog.title , description=blog.description , show_views=blog.show_views , url=f"{site}/{blog.name}" if site else "" , site_url=site )
 
 
 @route(

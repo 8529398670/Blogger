@@ -19,7 +19,7 @@ from app.core.security import actor_from
 from app.models import RestoreError , blogs , files , images , pgp_keys , post_text , reads , to_iso , utc_now
 from app.models import posts as models
 from app.routes.admin import OkReply
-from app.routes.helpers import DateTime , Dir , Page , Paged , Refused , get_config , get_store , match_rows , restore_refusal , run , sorted_page
+from app.routes.helpers import DateTime , Dir , Page , Paged , Refused , get_store , match_rows , public_site , restore_refusal , run , sorted_page
 from app.routes.logs import audit
 
 Visibility = Literal[ "public" , "unlisted" , "private" ]
@@ -73,7 +73,7 @@ def _fields( post: models.Post , home: str , views: int ) -> dict[ str , Any ]:
 		"changed": post.changed_since_live ,
 		"link": post.link ,
 		"link_chosen": post.link_chosen ,
-		"url": f"{home}/{post.link}" if post.open_to_readers else "" ,
+		"url": f"{home}/{post.link}" if home and post.open_to_readers else "" ,
 		"revision": post.revision ,
 		"created_at": to_iso( post.created_at ) ,
 		"updated_at": to_iso( post.updated_at ) ,
@@ -93,10 +93,11 @@ def _fields( post: models.Post , home: str , views: int ) -> dict[ str , Any ]:
 
 
 def _home( request: Request ) -> str:
-	"""The address of the caller's blog, which a post's link goes after."""
+	"""The address of the caller's blog, which a post's link goes after, or ""
+	when its instance has no public site."""
 	blog = blogs.blog_of( get_store( request ) , actor_from( request ).user )
-	site = get_config( request ).website.public_url
-	return f"{site}/{blog.name}" if blog.name else site
+	site = public_site( request )
+	return f"{site}/{blog.name}" if site and blog.name else site
 
 
 def _full( request: Request , post: models.Post ) -> Post:

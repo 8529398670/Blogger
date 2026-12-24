@@ -26,7 +26,7 @@ from starlette.responses import Response , StreamingResponse
 
 from app.apidocs import ADMIN , OWNER , PATH , Reply , route
 from app.apidocs import Request as RequestType
-from app.core import instance_export , instances
+from app.core import instance_export , instances , sites
 from app.core.db import Store
 from app.core.error_codes import CODE_CONFLICT , CODE_INSTANCE_OFFLINE , CODE_INSTANCE_PURGED , CODE_NOT_FOUND
 from app.core.error_codes import CODE_TWO_FACTOR_NEEDED
@@ -71,6 +71,12 @@ class InstanceOverrides( Reply ):
 	api_keys_off: bool | UnsetType = UNSET
 
 
+class InstanceSite( Reply ):
+	url: Annotated[ str , Meta( description="Its own address. Empty when it has none." ) ]
+	title: Annotated[ str , Meta( description="The name at the top. Empty uses website.title." ) ]
+	description: Annotated[ str , Meta( description="A line under it. Empty uses website.description." ) ]
+
+
 class InstanceRow( Reply ):
 	api_name: ClassVar[ str ] = "Instance"
 	iid: str
@@ -80,6 +86,8 @@ class InstanceRow( Reply ):
 	archived_at: DateTime | None
 	limits: InstanceLimits
 	auth_overrides: InstanceOverrides
+	site: InstanceSite
+	public_url: Annotated[ str , Meta( description="Where readers find its public posts. Empty when they cannot." ) ]
 	accounts: Annotated[ int | None , Meta( description="Accounts in the instance, its owner seat left out. null when it is not active." ) ]
 
 
@@ -90,7 +98,7 @@ class InstancesReply( Reply ):
 	legacy_used_30d: Annotated[ int | None , Meta( description="How many of them were used in the last 30 days: sessions, keys and links, each counted once. Only while they still work." ) ] | UnsetType = UNSET
 
 
-def instance_row( instance: instances.Instance , accounts: int | None ) -> InstanceRow:
+def instance_row( instance: instances.Instance , accounts: int | None , public_url: str ) -> InstanceRow:
 	record = instance.to_record()
 	return InstanceRow(
 		iid=instance.iid ,
@@ -100,6 +108,8 @@ def instance_row( instance: instances.Instance , accounts: int | None ) -> Insta
 		archived_at=record[ "archived_at" ] ,
 		limits=InstanceLimits( **record[ "limits" ] ) ,
 		auth_overrides=InstanceOverrides( **record[ "auth_overrides" ] ) ,
+		site=InstanceSite( **record[ "site" ] ) ,
+		public_url=public_url ,
 		accounts=accounts ,
 	)
 
@@ -125,7 +135,8 @@ def list_instances( request: Request ) -> InstancesReply:
 	(spec INST-33)."""
 	manager = manager_from( request )
 	manager.reload()
-	rows = [ instance_row( instance , _account_count( manager , instance.iid ) if instance.active else None ) for instance in manager.list() ]
+	website = get_config( request ).website
+	rows = [ instance_row( instance , _account_count( manager , instance.iid ) if instance.active else None , sites.site_of( manager , website , instance.iid ).url ) for instance in manager.list() ]
 	legacy_iid , legacy_on = manager.legacy()
 	reply = InstancesReply( instances=rows , legacy_credentials=legacy_on )
 	if legacy_on:
@@ -323,6 +334,34 @@ def set_instance_overrides( request: Request , body: InstanceOverridesRequest ) 
 	except instances.InstanceError as refusal:
 		raise instance_refusal( refusal ) from None
 	audit( request , KIND_ADMIN , "instance sign-in overrides set" , { "instance": body.iid , "overrides": overrides.to_record() } )
+	return OkReply( ok=True )
+
+
+class InstanceSiteRequest( InstancePath ):
+	url: Annotated[ str , Meta( max_length=200 , description="The address readers use, such as https://blog.example.com. Empty takes the instance off it." ) ]
+	title: Annotated[ str , Meta( max_length=120 , description="The name at the top. Empty uses website.title." ) ] = ""
+	description: Annotated[ str , Meta( max_length=500 , description="A line under it. Empty uses website.description." ) ] = ""
+
+
+@route(
+	"POST /api/owner/instances/{iid}/site" , summary="Set an instance's public address" ,
+	tag="Instances" , role=OWNER , use=[ RequireControl ] , errors=( 404 , 409 , 410 ) ,
+)
+def set_instance_site( request: Request , body: InstanceSiteRequest ) -> OkReply:
+	"""Which address the public site shows this instance's public posts at, and
+	what the site is called there. The address has to lead to the public site's
+	port. No two instances share one."""
+	manager = manager_from( request )
+	try:
+		site = sites.cleaned( manager , body.iid , instances.Site( url=body.url , title=body.title , description=body.description ) )
+		manager.set_site( body.iid , site )
+	except sites.TakenSite as refusal:
+		raise Refused( 409 , str( refusal ) , code=CODE_CONFLICT ) from None
+	except sites.BadSite as refusal:
+		raise Refused( 400 , str( refusal ) ) from None
+	except instances.InstanceError as refusal:
+		raise instance_refusal( refusal ) from None
+	audit( request , KIND_ADMIN , "instance site set" , { "instance": body.iid , "url": site.url , "title": site.title } )
 	return OkReply( ok=True )
 
 

@@ -347,8 +347,10 @@ website:
   # [live] One or two sentences under it, on the home page.
   description: ""
 
-  # [live] Which instance's blogs the site shows, by id. Empty means the only
-  # active one; with several and none named here, the site shows nothing.
+  # [live] One site serves every instance: each is shown at the address set for
+  # it on the Instances screen, and all of them lead to the port above. This is
+  # the instance, by id, shown at any other address. Empty means the only active
+  # one, and nothing once there are several or one has an address of its own.
   instance: ""
 
 # [scripts] Read by docker/run.sh, which applies a change the next time it

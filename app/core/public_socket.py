@@ -12,9 +12,9 @@ unlisted posts and nothing else. An unlisted post comes back only for its exact
 link, so whoever runs the site cannot list them either. Private posts, drafts,
 deleted posts and ones that never were all answer the same 404.
 
-Which instance it shows is website.instance, or the only active one. It is
-never the visitor's choice: this is the one place that reads an instance
-without a credential.
+Which instance it shows depends on the address the visitor asked for, which the
+site passes on as host (app/core/sites.py). This is the one place that reads an
+instance without a credential.
 
 It runs on a thread with an event loop of its own, so readers never wait for
 the editor and the editor's shutdown is not held up by readers.
@@ -37,7 +37,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse , Response , StreamingResponse
 from starlette.routing import Route
 
-from app.core import assets , brand , instances
+from app.core import assets , brand , instances , sites
 from app.core.config import Config
 from app.core.config_live import Holder
 from app.core.db import Store
@@ -48,6 +48,8 @@ FEED_SIZE = 30
 # How long an index is kept when nothing in this process changed a post: an
 # account can be disabled by a `manage` command, which is another process.
 INDEX_SECONDS = 5.0
+# Longer than any host name is.
+HOST_MAX = 300
 # What a reader's browser calls itself: website/static/reads.js makes it.
 VISITOR = re.compile( r"[0-9a-f]{32}" )
 REPORT_MAX = 2048
@@ -110,35 +112,33 @@ ICONS = ( "icon.svg" , "favicon.ico" , "apple-touch-icon.png" )
 
 
 class Shop:
-	"""The answers, worked out from one instance."""
+	"""The answers. host is the address the visitor asked the site for."""
 
 	def __init__( self , manager: instances.Manager , settings: Holder ) -> None:
 		self.manager = manager
 		self.settings = settings
 		self._lock = threading.Lock()
-		self._key: tuple[ str , int ] = ( "" , -1 )
-		self._made = 0.0
-		self._index = posts.PublicIndex()
+		# By instance: the generation of posts it was made from, when, and the index.
+		self._kept: dict[ str , tuple[ int , float , posts.PublicIndex ] ] = {}
 		self.icons = brand.Icons( Path( assets.resolve( settings.get().static_dir , "" ).static_dir ) )
 
-	def scope( self ) -> str:
-		wanted = self.settings.get().website.instance
-		if not wanted:
-			return self.manager.only() or ""
-		found = self.manager.get( wanted )
-		return wanted if found is not None and found.active else ""
+	def scope( self , host: str ) -> str:
+		return sites.scope_for( self.manager , self.settings.get().website , host )
 
 	def index( self , scope: str , store: Store ) -> posts.PublicIndex:
 		with self._lock:
-			key = ( scope , blogs.generation() )
-			until = self._index.good_until
-			if self._key != key or ( until is not None and until <= utc_now() ) or time.monotonic() - self._made > INDEX_SECONDS:
-				self._index = posts.public_index( store )
-				self._key , self._made = key , time.monotonic()
-			return self._index
+			generation = blogs.generation()
+			made_from , made , index = self._kept.get( scope , ( -1 , 0.0 , posts.PublicIndex() ) )
+			until = index.good_until
+			if made_from != generation or ( until is not None and until <= utc_now() ) or time.monotonic() - made > INDEX_SECONDS:
+				index = posts.public_index( store )
+				active = { row.iid for row in self.manager.active() }
+				self._kept = { iid: kept for iid , kept in self._kept.items() if iid in active }
+				self._kept[ scope ] = ( generation , time.monotonic() , index )
+			return index
 
-	def reading( self , answer: Callable[ [ Store , posts.PublicIndex ] , Any ] ) -> Any:
-		scope = self.scope()
+	def reading( self , host: str , answer: Callable[ [ Store , posts.PublicIndex ] , Any ] ) -> Any:
+		scope = self.scope( host )
 		if not scope:
 			raise Missing()
 		try:
@@ -150,14 +150,16 @@ class Shop:
 		finally:
 			release()
 
-	def site( self ) -> dict[ str , Any ]:
+	def site( self , host: str ) -> dict[ str , Any ]:
 		"""What every page says about the site itself."""
 		cfg: Config = self.settings.get()
+		scope = self.scope( host )
+		about = sites.site_of( self.manager , cfg.website , scope ) if scope else instances.Site( title=cfg.website.title )
 		made = brand.from_settings( cfg.project_name , cfg.accent , cfg.initials , cfg.look )
 		return {
-			"title": cfg.website.title ,
-			"description": cfg.website.description ,
-			"url": cfg.website.public_url ,
+			"title": about.title ,
+			"description": about.description ,
+			"url": about.url or cfg.website.public_url ,
 			"accent": made.accent ,
 		}
 
@@ -176,7 +178,7 @@ class Shop:
 			raise Missing()
 		return { "posts": [ _card( store , *pair ) for pair in shown ] , "page": page , "more": start + size < len( pairs ) }
 
-	def home( self , page: int , size: int ) -> dict[ str , Any ]:
+	def home( self , host: str , page: int , size: int ) -> dict[ str , Any ]:
 		"""Every blog's posts, or the blog that has no name of its own."""
 		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
 			if blogs.ROOT in index.shelves:
@@ -184,7 +186,7 @@ class Shop:
 			return self.listing( store , index.listed , page , size )
 
 		try:
-			return self.reading( answer )
+			return self.reading( host , answer )
 		except Missing:
 			if page > 1:
 				raise
@@ -197,8 +199,8 @@ class Shop:
 			raise Missing()
 		return found
 
-	def blog( self , name: str , tag: str , page: int , size: int ) -> dict[ str , Any ]:
-		return self.reading( lambda store , index: self.blog_of( store , index , name , tag , page , size ) )
+	def blog( self , host: str , name: str , tag: str , page: int , size: int ) -> dict[ str , Any ]:
+		return self.reading( host , lambda store , index: self.blog_of( store , index , name , tag , page , size ) )
 
 	def blog_of( self , store: Store , index: posts.PublicIndex , name: str , tag: str , page: int , size: int ) -> dict[ str , Any ]:
 		if name in index.moved:
@@ -210,7 +212,7 @@ class Shop:
 		views = reads.views( store , shelf.blog.user_id ) if shelf.blog.show_views else None
 		return { "blog": { **_blog( shelf ) , "views": views } , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
 
-	def post( self , name: str , link: str ) -> dict[ str , Any ]:
+	def post( self , host: str , name: str , link: str ) -> dict[ str , Any ]:
 		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
 			target = index.moved.get( name , name )
 			shelf = self.shelf( index , target )
@@ -230,9 +232,9 @@ class Shop:
 				"around": self.around( shelf , post ) ,
 			}
 
-		return self.reading( answer )
+		return self.reading( host , answer )
 
-	def read( self , report: Any ) -> dict[ str , Any ]:
+	def read( self , host: str , report: Any ) -> dict[ str , Any ]:
 		"""What a reader's browser says it is doing. blog and link name a page
 		the way its address does, both empty for the home page, and only one
 		readers may open is counted."""
@@ -258,7 +260,7 @@ class Shop:
 			reads.record( store , user_id , post_id , visitor , seconds )
 			return {}
 
-		return self.reading( answer )
+		return self.reading( host , answer )
 
 	@staticmethod
 	def signed( index: posts.PublicIndex , post: posts.Post ) -> dict[ str , str ] | None:
@@ -269,7 +271,7 @@ class Shop:
 			return None
 		return { "fingerprint": live.signed_by , "signature": live.signature , "public_key": key , "text": post_text.signed_text( live.title , live.tags , live.body ) }
 
-	def key( self , name: str , fingerprint: str ) -> dict[ str , Any ]:
+	def key( self , host: str , name: str , fingerprint: str ) -> dict[ str , Any ]:
 		"""The public key a blog signs with now, or the one asked for, if a
 		post readers may open is signed with it."""
 		def answer( _store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
@@ -283,7 +285,7 @@ class Shop:
 				raise Missing()
 			return { "fingerprint": wanted , "public_key": index.keys[ wanted ] }
 
-		return self.reading( answer )
+		return self.reading( host , answer )
 
 	@staticmethod
 	def around( shelf: posts.Shelf , post: posts.Post ) -> dict[ str , Any ]:
@@ -300,7 +302,7 @@ class Shop:
 
 		return { "newer": named( at - 1 ) , "older": named( at + 1 ) }
 
-	def sitemap( self ) -> dict[ str , Any ]:
+	def sitemap( self , host: str ) -> dict[ str , Any ]:
 		def answer( _store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
 			return {
 				"blogs": [ shelf.blog.name for shelf in index.shelves.values() if shelf.listed ] ,
@@ -308,14 +310,14 @@ class Shop:
 			}
 
 		try:
-			return self.reading( answer )
+			return self.reading( host , answer )
 		except Missing:
 			return { "blogs": [] , "posts": [] }
 
-	def picture( self , file_id: str ) -> tuple[ str , int , Any , Callable[ [] , None ] ]:
+	def picture( self , host: str , file_id: str ) -> tuple[ str , int , Any , Callable[ [] , None ] ]:
 		"""Type, size and bytes of a picture in a post readers may open. The
 		database is held until the last byte is sent: call the release."""
-		scope = self.scope()
+		scope = self.scope( host )
 		if not scope:
 			raise Missing()
 		try:
@@ -352,12 +354,16 @@ def _size( request: Request ) -> int:
 	return FEED_SIZE if request.query_params.get( "feed" ) == "1" else PAGE_SIZE
 
 
+def _host( request: Request ) -> str:
+	return request.query_params.get( "host" , "" )[ :HOST_MAX ]
+
+
 def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 	shop = Shop( manager , settings )
 
-	async def answer( fn: Callable[ ... , Any ] , *args: Any ) -> Response:
-		body = await run_in_threadpool( fn , *args )
-		return JSONResponse( { "site": await run_in_threadpool( shop.site ) , **body } )
+	async def answer( request: Request , fn: Callable[ ... , Any ] , *args: Any ) -> Response:
+		body = await run_in_threadpool( fn , _host( request ) , *args )
+		return JSONResponse( { "site": await run_in_threadpool( shop.site , _host( request ) ) , **body } )
 
 	async def health( _request: Request ) -> Response:
 		return JSONResponse( { "ok": True } )
@@ -366,20 +372,20 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 		body , kind = await run_in_threadpool( shop.icon , request.path_params[ "name" ] )
 		return Response( body , media_type=kind )
 
-	async def site( _request: Request ) -> Response:
-		return await answer( dict )
+	async def site( request: Request ) -> Response:
+		return await answer( request , lambda _host: {} )
 
 	async def home( request: Request ) -> Response:
-		return await answer( shop.home , _page( request ) , _size( request ) )
+		return await answer( request , shop.home , _page( request ) , _size( request ) )
 
 	async def blog( request: Request ) -> Response:
-		return await answer( shop.blog , _name( request ) , request.query_params.get( "tag" , "" ) , _page( request ) , _size( request ) )
+		return await answer( request , shop.blog , _name( request ) , request.query_params.get( "tag" , "" ) , _page( request ) , _size( request ) )
 
 	async def post( request: Request ) -> Response:
-		return await answer( shop.post , _name( request ) , request.path_params[ "link" ] )
+		return await answer( request , shop.post , _name( request ) , request.path_params[ "link" ] )
 
 	async def key( request: Request ) -> Response:
-		return await answer( shop.key , _name( request ) , request.query_params.get( "fingerprint" , "" ).upper() )
+		return await answer( request , shop.key , _name( request ) , request.query_params.get( "fingerprint" , "" ).upper() )
 
 	async def read( request: Request ) -> Response:
 		try:
@@ -389,14 +395,14 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 			report = json.loads( await request.body() )
 		except ( ValueError , RecursionError ):
 			raise Missing() from None
-		await run_in_threadpool( shop.read , report )
+		await run_in_threadpool( shop.read , _host( request ) , report )
 		return JSONResponse( { "ok": True } )
 
-	async def sitemap( _request: Request ) -> Response:
-		return await answer( shop.sitemap )
+	async def sitemap( request: Request ) -> Response:
+		return await answer( request , shop.sitemap )
 
 	async def picture( request: Request ) -> Response:
-		kind , size , pieces , release = await run_in_threadpool( shop.picture , request.path_params[ "file_id" ] )
+		kind , size , pieces , release = await run_in_threadpool( shop.picture , _host( request ) , request.path_params[ "file_id" ] )
 		return StreamingResponse( pieces , media_type=kind , headers={ "content-length": str( size ) } , background=BackgroundTask( release ) )
 
 	async def missing( _request: Request , _error: Exception ) -> Response:

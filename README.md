@@ -5,8 +5,11 @@ text, Markdown, and KaTeX with mhchem. Everyone with an account has one blog, at
 `/<blog-name>` on the public site. The owner can leave theirs empty: it is then the
 front page, with its posts at `/<link>`.
 
-The public site shows one instance's blogs. With several active, name it in
-`website.instance` in `config/config.yaml`; until then the site shows nothing.
+One public site serves every instance, each at an address of its own: set it with
+Public site on the Instances screen, and point it at the site's port. An instance
+without one is not public. `website.instance` in `config/config.yaml` names the instance
+shown at any other address; empty shows the only instance while none has an address, and
+nothing after that.
 
 ## Who can read a post
 

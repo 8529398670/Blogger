@@ -149,7 +149,7 @@ const Write = {
 		Dom.show( Dom.get( "write-link-box" ) , rest.visibility !== "private" && rest.id !== "" );
 		Dom.show( Dom.get( "write-url-box" ) , open );
 		Dom.text( Dom.get( "write-url" ) , rest.url );
-		Dom.text( Dom.get( "write-link-help" ) , open ? "" : rest.link !== "" ? I18n.get( "write.link_ready" ).replace( "{link}" , () => rest.link ) : I18n.get( rest.visibility === "unlisted" ? "write.link_random" : "write.link_title" ) );
+		Dom.text( Dom.get( "write-link-help" ) , open ? "" : rest.published && !rest.scheduled ? I18n.get( "blog.no_site" ) : rest.link !== "" ? I18n.get( "write.link_ready" ).replace( "{link}" , () => rest.link ) : I18n.get( rest.visibility === "unlisted" ? "write.link_random" : "write.link_title" ) );
 		Dom.show( Dom.get( "write-link-help" ) , !open );
 		Dom.show( Dom.get( "write-unpublish" ) , rest.published );
 		Dom.text( Dom.get( "write-unpublish" ) , I18n.get( rest.scheduled ? "write.unschedule" : "write.unpublish" ) );

@@ -164,6 +164,17 @@ class AuthOverrides:
 
 
 @dataclass( frozen=True )
+class Site:
+	"""An instance's public site: the address it is shown at, and what it is
+	called. An empty url gives it no address of its own (app/core/sites.py);
+	an empty title or description is config.yaml's."""
+
+	url: str = ""
+	title: str = ""
+	description: str = ""
+
+
+@dataclass( frozen=True )
 class Instance:
 	"""One registry row."""
 
@@ -174,6 +185,7 @@ class Instance:
 	archived_at: datetime | None = None
 	limits: Limits = field( default_factory=Limits )
 	auth_overrides: AuthOverrides = field( default_factory=AuthOverrides )
+	site: Site = field( default_factory=Site )
 
 	@property
 	def active( self ) -> bool:
@@ -199,12 +211,14 @@ class Instance:
 			"archived_at": _stamp( self.archived_at ) if self.archived_at else None ,
 			"limits": asdict( self.limits ) ,
 			"auth_overrides": self.auth_overrides.to_record() ,
+			"site": asdict( self.site ) ,
 		}
 
 	@classmethod
 	def from_record( cls , record: dict[ str , Any ] ) -> "Instance":
 		limits = record.get( "limits" ) or {}
 		overrides = record.get( "auth_overrides" ) or {}
+		site = record.get( "site" ) or {}
 		return cls(
 			iid=record[ "iid" ] ,
 			name=record.get( "name" , "" ) ,
@@ -221,6 +235,7 @@ class Instance:
 				invite_links_off=bool( overrides.get( "invite_links_off" , False ) ) ,
 				api_keys_off=bool( overrides.get( "api_keys_off" , False ) ) ,
 			) ,
+			site=Site( url=str( site.get( "url" , "" ) ) , title=str( site.get( "title" , "" ) ) , description=str( site.get( "description" , "" ) ) ) ,
 		)
 
 
@@ -760,6 +775,16 @@ class Manager:
 
 	def set_auth_overrides( self , iid: str , overrides: AuthOverrides ) -> None:
 		self._change( iid , lambda row: replace( row , auth_overrides=overrides ) )
+
+	def set_site( self , iid: str , site: Site ) -> None:
+		"""Store what sites.cleaned answered."""
+
+		def mutate( row: Instance ) -> Instance:
+			if row.status == STATUS_PURGED:
+				raise Purged()
+			return replace( row , site=site )
+
+		self._change( iid , mutate )
 
 	# -- every instance --------------------------------------------------------
 

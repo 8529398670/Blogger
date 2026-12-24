@@ -38,8 +38,8 @@ class ReadsCase( RoutesTestCase ):
 
 		self.told: list[ int ] = []
 
-		def tell( report: dict ) -> None:
-			self.told.append( socket.post( "/reads" , json=report ).status_code )
+		def tell( report: dict , host: str ) -> None:
+			self.told.append( socket.post( "/reads" , json=report , params={ "host": host } ).status_code )
 
 		self.socket = socket
 		self.site = TestClient( build_site( Path( __file__ ).parents[ 2 ] , mock.Mock( ask=ask , tell=tell ) ) , follow_redirects=False )

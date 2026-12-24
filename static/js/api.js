@@ -257,6 +257,7 @@ const Api = {
 	renameInstance( iid , name ) { return this.post( this.instancePath( iid , "rename" ) , { name: name } ); },
 	setInstanceLimits( iid , limits ) { return this.post( this.instancePath( iid , "limits" ) , limits ); },
 	setInstanceOverrides( iid , overrides ) { return this.post( this.instancePath( iid , "auth-overrides" ) , overrides ); },
+	setInstanceSite( iid , site ) { return this.post( this.instancePath( iid , "site" ) , site ); },
 	instanceAccounts( iid )      { return this.request( this.instancePath( iid , "accounts" ) ); },
 	setInstanceAdmin( iid , userId , on ) { return this.post( this.instancePath( iid , "admins" ) , { user_id: userId , on: on } ); },
 	archiveInstance( iid )       { return this.post( this.instancePath( iid , "archive" ) ); },
