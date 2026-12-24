@@ -4,6 +4,8 @@
 # Only this stage runs pip. Nothing it downloads or caches survives into the
 # shipped image except the installed packages themselves.
 FROM python:3.14-alpine AS builder
+# What the cleanup after a deploy finds old builds by (docker image prune).
+LABEL app.blogger.build=true
 
 WORKDIR /build
 COPY app/requirements.txt .
@@ -17,6 +19,7 @@ RUN pip install --no-cache-dir --only-binary=:all: --prefix=/install -r requirem
 
 # --- runtime stage ---------------------------------------------------------
 FROM python:3.14-alpine AS runtime
+LABEL app.blogger.build=true
 
 # ca-certificates is the only package added: webhooks call out over HTTPS, and
 # without it that fails with an opaque certificate error.
