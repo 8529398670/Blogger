@@ -73,7 +73,9 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`files_restore_bulk`](#files_restore_bulk) | [`POST /api/bulk/files/restore`](api.md#post-apibulkfilesrestore) | any key | Restore a deleted file, for many at once |
 | [`files_start_upload`](#files_start_upload) | [`POST /api/files`](api.md#post-apifiles) | any key | Start uploading a file |
 | [`get_blog`](#get_blog) | [`GET /api/blog`](api.md#get-apiblog) | any key | Your blog |
+| [`get_pgp_key`](#get_pgp_key) | [`GET /api/pgp-key`](api.md#get-apipgp-key) | any key | Your signing key |
 | [`get_post`](#get_post) | [`GET /api/posts/{post_id}`](api.md#get-apipostspost_id) | any key | One of your posts |
+| [`get_post_signing_text`](#get_post_signing_text) | [`GET /api/posts/{post_id}/signing-text`](api.md#get-apipostspost_idsigning-text) | any key | What a post's signature is of |
 | [`label_my_session`](#label_my_session) | [`POST /api/account/sessions/{session_id}/label`](api.md#post-apiaccountsessionssession_idlabel) | any key | Name one of your devices |
 | [`list_my_sessions`](#list_my_sessions) | [`GET /api/account/sessions`](api.md#get-apiaccountsessions) | any key | Your signed-in devices |
 | [`list_posts`](#list_posts) | [`GET /api/posts`](api.md#get-apiposts) | any key | List your posts |
@@ -90,6 +92,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`revoke_my_session_bulk`](#revoke_my_session_bulk) | [`POST /api/bulk/account/sessions/revoke`](api.md#post-apibulkaccountsessionsrevoke) | any key | Sign out one of your devices, for many at once |
 | [`save_post`](#save_post) | [`POST /api/posts/{post_id}/save`](api.md#post-apipostspost_idsave) | any key | Save a post's working copy |
 | [`set_post_link`](#set_post_link) | [`POST /api/posts/{post_id}/link`](api.md#post-apipostspost_idlink) | any key | Set a post's link |
+| [`set_post_timing`](#set_post_timing) | [`POST /api/posts/{post_id}/timing`](api.md#post-apipostspost_idtiming) | any key | Change or delete a post later |
 | [`set_post_visibility`](#set_post_visibility) | [`POST /api/posts/{post_id}/visibility`](api.md#post-apipostspost_idvisibility) | any key | Choose who may read a post |
 | [`set_shortcuts`](#set_shortcuts) | [`POST /api/account/shortcuts`](api.md#post-apiaccountshortcuts) | any key | Change your keyboard shortcuts |
 | [`set_theme`](#set_theme) | [`POST /api/account/theme`](api.md#post-apiaccounttheme) | any key | Pick your theme |
@@ -992,6 +995,7 @@ Makes a draft, which only you can see until it is published. visibility is who m
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `body` | string | no | at most 200000 characters | Markdown. |
+| `sign` | boolean | no | default `true` | Whether you want the editor to sign it when you publish. |
 | `tags` | array of string | no |  |  |
 | `title` | string | no | at most 200 characters |  |
 | `visibility` | string | no | one of `public`, `unlisted`, `private`; default `public` |  |
@@ -1217,6 +1221,21 @@ Your blog's name, title, description and address. Every account has one blog.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 
+## get_pgp_key
+
+The public half of the PGP key your posts are signed with.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/pgp-key`](api.md#get-apipgp-key) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+
 ## get_post
 
 A post with its text: the working copy, which may be ahead of what readers see (changed).
@@ -1224,6 +1243,22 @@ A post with its text: the working copy, which may be ahead of what readers see (
 |  |  |
 |---|---|
 | Route | [`GET /api/posts/{post_id}`](api.md#get-apipostspost_id) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+
+## get_post_signing_text
+
+The title, tags and text of the working copy as they are signed. Sign it with your PGP key (gpg --armor --detach-sign) and send that to publish. Pictures are covered by their address alone, not by what they show.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/posts/{post_id}/signing-text`](api.md#get-apipostspost_idsigning-text) |
 | Read only | yes |
 | Destructive | no |
 
@@ -1287,7 +1322,7 @@ Your posts, drafts included, without their text. next is the offset of the follo
 | `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
 | `q` | string | no |  | Keep posts whose title, text or tags contain this, in any case. |
 | `sort` | string | no | one of `title`, `updated_at`, `published_at` | Field to sort the whole list by. Default: last changed first. |
-| `state` | string | no | one of `draft`, `published` | Keep only drafts, or only what is published. |
+| `state` | string | no | one of `draft`, `published`, `scheduled` | Keep only drafts, only what is up, or only what waits for its date. |
 | `visibility` | string | no | one of `public`, `unlisted`, `private` | Keep only these. |
 
 ## list_team
@@ -1342,7 +1377,7 @@ How many bytes your files use, and your quota (files.quota_bytes_per_user, alway
 
 ## publish_post
 
-Makes the working copy what readers get. A private post is still only yours to read.
+Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read.
 
 |  |  |
 |---|---|
@@ -1354,8 +1389,12 @@ Makes the working copy what readers get. A private post is still only yours to r
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `fingerprint` | string | no | at most 64 characters | Of the key that signed: it has to be your signing key. |
+| `now` | boolean | no |  | Put a waiting post up at once. |
+| `opens_at` | string or null | no |  | When readers get it: an RFC 3339 time with its offset. Left out, a post already waiting keeps its date, and any other goes up now. |
 | `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
 | `revision` | integer or null | no |  | The revision you read. Answers 409, with the current one, if the post changed since. |
+| `signature` | string | no | at most 20000 characters | An armored, detached PGP signature of the post's signing text. Needs revision and fingerprint. Without one the post is unsigned. It is not checked here: readers check it. |
 
 ## rename_account
 
@@ -1491,6 +1530,7 @@ Replaces the title, text and tags. Readers of a published post see none of it un
 | `body` | string | yes | at most 200000 characters | Markdown. |
 | `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
 | `revision` | integer | yes |  | The revision you read. Answers 409, with the current one, if the post changed since. |
+| `sign` | boolean or null | no |  | Whether the editor signs it when you publish. Left out, it stays as it is. |
 | `tags` | array of string | yes |  | All of them: this replaces the list. |
 | `title` | string | yes | at most 200 characters |  |
 
@@ -1509,6 +1549,27 @@ The last part of the post's address. A public post's old link redirects to the n
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `link` | string | yes | at most 120 characters | Letters, digits, dashes and underscores. Empty for the usual one: from the title, or random when unlisted. |
+| `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+
+## set_post_timing
+
+Set when who can read it changes, and when it deletes itself. This replaces both: what is left out is cleared. A deletion is like one by hand, for good after ten minutes. To put a post up on a date, publish it with opens_at.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/posts/{post_id}/timing`](api.md#post-apipostspost_idtiming) |
+| Read only | no |
+| Destructive | yes |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `change_after` | integer or null | no | 60 to 316224000 | Seconds after the post goes up, or from now when it is up. |
+| `change_at` | string or null | no |  | When: an RFC 3339 time with its offset. This or change_after. |
+| `change_to` | string | no | one of ``, `public`, `unlisted`, `private` | Who can read it from then on. Empty for no change. |
+| `delete_after` | integer or null | no | 60 to 316224000 | Seconds after the post goes up, or from now when it is up. |
+| `delete_at` | string or null | no |  | When it deletes itself: an RFC 3339 time with its offset. This or delete_after. |
 | `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
 
 ## set_post_visibility
@@ -1605,7 +1666,7 @@ Replace your whole list of color themes (1 to 40) and pick the one you use. them
 
 ## unpublish_post
 
-Back to a draft only you can see. It keeps its link for when it is published again.
+Back to a draft only you can see, or, for a scheduled post, it does not go up. It keeps its link for when it is published again. A date it changes or is deleted on still counts.
 
 |  |  |
 |---|---|

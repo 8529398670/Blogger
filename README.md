@@ -15,6 +15,32 @@ text, Markdown, and KaTeX with mhchem. Everyone with an account has one blog, at
 A new post is a draft until it is published. Typing saves to a working copy, so
 edits to a published post show once it is updated.
 
+## Timing
+
+A post can go up on a date, change who can read it, and delete itself. The last two
+take a date, or a time after the post goes up.
+
+- Scheduling freezes the text as it is; later edits need Update, as on any published post.
+- A post goes up on the second. Changes and deletions are made by the `timed-posts` job,
+  which runs every 30 seconds; until it has, an overdue post is hidden from readers.
+- A post that deleted itself can be restored for ten minutes through the API or MCP.
+
+## Signatures
+
+An author can make or import a PGP key on Blog settings, and sign posts with it. The key
+is locked with a passphrase in the browser; the server keeps only the locked copy and
+cannot sign. A signed post's page shows the key's fingerprint and can check the signature.
+To check it with gpg:
+
+```bash
+curl -O <site>/<blog>/<link>.txt -O <site>/<blog>/<link>.asc -O <site>/<blog>/key.asc
+gpg --import key.asc && gpg --verify <link>.asc <link>.txt
+```
+
+A signature covers the title, tags and text. A picture is covered by its address, not by
+what it shows. Posts copied or moved to another account arrive unsigned. Someone who signs
+over the API signs `GET /api/posts/{post_id}/signing-text` and sends that to publish.
+
 ## Two containers
 
 - **The editor** (`app/`, `docker/run.sh`): sign-in, the encrypted database, the API.

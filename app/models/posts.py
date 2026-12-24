@@ -13,9 +13,15 @@ Visibility:
                the author chose one.
     private    its author, in the editor. It has no link.
 
-open_to_readers is the one test for "may someone who is not signed in read
-this". Everything the public site is told goes through it
+open_to is the one test for "may someone who is not signed in read this at
+this moment". Everything the public site is told goes through it
 (app/core/public_socket.py).
+
+Timing: a published post can wait for opens_at before readers get it, change
+its visibility once (change_to), and delete itself. The last two are a date, or
+a number of seconds after the post goes up; _start_clock makes the second kind
+a date. Going up needs nobody to act. The timed-posts job does the other two
+(apply_due), and until it has, a post whose time came is hidden from readers.
 
 Making a public post unlisted or private drops its old links, since people and
 search engines know them. Every write is one transaction, and every save says
@@ -24,13 +30,14 @@ which revision it started from, so two open tabs cannot overwrite each other.
 from __future__ import annotations
 
 from dataclasses import dataclass , field
-from datetime import datetime
+from datetime import datetime , timedelta
 from typing import Any
 
 from app.core import encryption
-from app.core.db import BUCKET_BLOGS , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
+from app.core.db import BUCKET_BLOGS , BUCKET_PGP_KEYS , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
 from app.core.error_codes import CODE_CONFLICT , CODE_INVALID , CODE_NOT_FOUND , Coded
 from app.models import RestoreGoneError , blogs , deleted_long_ago , from_iso , mark_deleted , post_text , to_iso , unmark_deleted , users , utc_now
+from app.models import pgp_keys
 from app.models.user_data import CLASH_SKIP , CopyOptions , IDMap , PartReport , name_key , register_user_data
 from app.models.users import User
 
@@ -45,6 +52,8 @@ BODY_MAX = 200_000
 TAGS_MAX = 12
 TAG_MAX = 40
 OLD_LINKS_MAX = 20
+# How far ahead a date may be, and how long a duration.
+TIMING_MAX = timedelta( days=3660 )
 
 NO_SUCH_POST = "no such post"
 LINK_RULE = "a link is 1-120 letters, digits, dashes and underscores"
@@ -66,13 +75,20 @@ class Live:
 	tags: list[ str ]
 	images: list[ str ]
 	updated_at: str
+	# A detached PGP signature of post_text.signed_text, as its author's browser
+	# made it, and the fingerprint of the key. Both empty when unsigned.
+	signature: str = ""
+	signed_by: str = ""
 
 	def to_record( self ) -> Record:
-		return { "title": self.title , "body": self.body , "tags": self.tags , "images": self.images , "updated_at": self.updated_at }
+		return {
+			"title": self.title , "body": self.body , "tags": self.tags , "images": self.images , "updated_at": self.updated_at ,
+			"signature": self.signature , "signed_by": self.signed_by ,
+		}
 
 	@classmethod
 	def from_record( cls , record: Record ) -> "Live":
-		return cls( record[ "title" ] , record[ "body" ] , list( record[ "tags" ] ) , list( record[ "images" ] ) , record[ "updated_at" ] )
+		return cls( record[ "title" ] , record[ "body" ] , list( record[ "tags" ] ) , list( record[ "images" ] ) , record[ "updated_at" ] , record.get( "signature" , "" ) , record.get( "signed_by" , "" ) )
 
 
 @dataclass
@@ -95,6 +111,16 @@ class Post:
 	# Whether the author chose the link, so it is kept rather than remade.
 	link_chosen: bool = False
 	old_links: list[ str ] = field( default_factory=list )
+	# When readers first get it, or None for as soon as it is published.
+	opens_at: datetime | None = None
+	# The visibility it changes to, and when: a date, or seconds after it goes up.
+	change_to: str = ""
+	change_at: datetime | None = None
+	change_after: int | None = None
+	delete_at: datetime | None = None
+	delete_after: int | None = None
+	# Whether the author wants it signed when it is published.
+	sign: bool = True
 	deleted_at: datetime | None = None
 	deleted_by: int | None = None
 
@@ -102,11 +128,41 @@ class Post:
 	def deleted( self ) -> bool:
 		return self.deleted_at is not None
 
+	def up( self , now: datetime ) -> bool:
+		"""Published, and past any date it was waiting for."""
+		return self.published and self.live is not None and ( self.opens_at is None or self.opens_at <= now )
+
+	def scheduled( self , now: datetime ) -> bool:
+		return self.published and self.opens_at is not None and self.opens_at > now
+
+	def _due( self , at: datetime | None , after: int | None ) -> datetime | None:
+		if at is None and after is not None and self.opens_at is not None:
+			return self.opens_at + timedelta( seconds=after )
+		return at
+
 	@property
-	def open_to_readers( self ) -> bool:
+	def change_due( self ) -> datetime | None:
+		"""When its visibility changes, or None while that is not known."""
+		return self._due( self.change_at , self.change_after ) if self.change_to else None
+
+	@property
+	def delete_due( self ) -> datetime | None:
+		return self._due( self.delete_at , self.delete_after )
+
+	def open_to( self , now: datetime ) -> bool:
 		"""Whether anyone with the link may read it. The account being live is
 		the other half, which public_index checks."""
-		return self.published and self.live is not None and not self.deleted and self.link != "" and self.visibility in ( PUBLIC , UNLISTED )
+		if not self.up( now ) or self.deleted or self.link == "" or self.visibility not in ( PUBLIC , UNLISTED ):
+			return False
+		delete , change = self.delete_due , self.change_due
+		if delete is not None and delete <= now:
+			return False
+		# About to be public: whoever has the link keeps it meanwhile.
+		return change is None or change > now or self.change_to in ( PUBLIC , self.visibility )
+
+	@property
+	def open_to_readers( self ) -> bool:
+		return self.open_to( utc_now() )
 
 	@property
 	def listed( self ) -> bool:
@@ -135,6 +191,13 @@ class Post:
 			"link": self.link ,
 			"link_chosen": self.link_chosen ,
 			"old_links": self.old_links ,
+			"opens_at": to_iso( self.opens_at ) ,
+			"change_to": self.change_to ,
+			"change_at": to_iso( self.change_at ) ,
+			"change_after": self.change_after ,
+			"delete_at": to_iso( self.delete_at ) ,
+			"delete_after": self.delete_after ,
+			"sign": self.sign ,
 			"deleted_at": to_iso( self.deleted_at ) ,
 			"deleted_by": self.deleted_by ,
 		}
@@ -157,6 +220,13 @@ class Post:
 			link=record.get( "link" , "" ) ,
 			link_chosen=record.get( "link_chosen" , False ) ,
 			old_links=list( record.get( "old_links" ) or [] ) ,
+			opens_at=from_iso( record.get( "opens_at" ) ) ,
+			change_to=record.get( "change_to" , "" ) ,
+			change_at=from_iso( record.get( "change_at" ) ) ,
+			change_after=record.get( "change_after" ) ,
+			delete_at=from_iso( record.get( "delete_at" ) ) ,
+			delete_after=record.get( "delete_after" ) ,
+			sign=record.get( "sign" , True ) ,
 			deleted_at=from_iso( record.get( "deleted_at" ) ) ,
 			deleted_by=record.get( "deleted_by" ) ,
 		)
@@ -225,6 +295,59 @@ def _settle_link( tx: Transaction , post: Post ) -> None:
 		post.link = _link_from_title( tx , post ) if post.visibility == PUBLIC else post_text.random_link()
 
 
+def _show_to( tx: Transaction , post: Post , visibility: str ) -> None:
+	"""Change who may read it, and what that does to its links."""
+	before , post.visibility = post.visibility , visibility
+	if before == visibility:
+		return
+	if visibility == UNLISTED and before == PUBLIC and post.published_at is not None:
+		# The links people already know stop working, a chosen one too.
+		post.link , post.link_chosen , post.old_links = "" , False , []
+	elif visibility == PUBLIC and before == UNLISTED and post.link and not post.link_chosen:
+		# Whoever has the random link still gets here.
+		post.old_links = [ post.link , *post.old_links ][ :OLD_LINKS_MAX ]
+		post.link = ""
+	_settle_link( tx , post )
+
+
+# -- timing ------------------------------------------------------------------
+
+
+def _start_clock( post: Post , start: datetime ) -> None:
+	"""Make what happens some time after the post goes up happen on a date."""
+	if post.change_after is not None:
+		post.change_at , post.change_after = start + timedelta( seconds=post.change_after ) , None
+	if post.delete_after is not None:
+		post.delete_at , post.delete_after = start + timedelta( seconds=post.delete_after ) , None
+
+
+def _check_date( at: datetime | None , now: datetime ) -> None:
+	if at is None:
+		return
+	if at <= now:
+		raise Coded( 400 , CODE_INVALID , "that time has already passed" )
+	if at > now + TIMING_MAX:
+		raise Coded( 400 , CODE_INVALID , "that is more than ten years away" )
+
+
+def _check_order( post: Post , now: datetime ) -> None:
+	"""It goes up, then changes, then is deleted. A duration on a draft is
+	counted from now, the earliest it could start."""
+	start = post.opens_at if post.opens_at is not None and post.opens_at > now else now
+
+	def when( at: datetime | None , after: int | None ) -> datetime | None:
+		return at if after is None else start + timedelta( seconds=after )
+
+	change = when( post.change_at , post.change_after ) if post.change_to else None
+	delete = when( post.delete_at , post.delete_after )
+	if change is not None and change <= start:
+		raise Coded( 400 , CODE_INVALID , "who can read it cannot change before it goes up" )
+	if delete is not None and delete <= start:
+		raise Coded( 400 , CODE_INVALID , "it cannot be deleted before it goes up" )
+	if change is not None and delete is not None and delete <= change:
+		raise Coded( 400 , CODE_INVALID , "it cannot be deleted before who can read it changes" )
+
+
 # -- reading -----------------------------------------------------------------
 
 
@@ -242,7 +365,7 @@ def of_user( store: Store , user_id: int ) -> list[ Post ]:
 # -- writing -----------------------------------------------------------------
 
 
-def create( store: Store , user_id: int , title: str = "" , body: str = "" , tags: list[ str ] | None = None , visibility: str = PUBLIC ) -> Post:
+def create( store: Store , user_id: int , title: str = "" , body: str = "" , tags: list[ str ] | None = None , visibility: str = PUBLIC , sign: bool = True ) -> Post:
 	check_text( title , body )
 	now = utc_now()
 	post = Post(
@@ -252,6 +375,7 @@ def create( store: Store , user_id: int , title: str = "" , body: str = "" , tag
 		body=body ,
 		tags=clean_tags( tags or [] ) ,
 		visibility=visibility ,
+		sign=sign ,
 		created_at=now ,
 		updated_at=now ,
 	)
@@ -291,35 +415,131 @@ class _Editing:
 			blogs.changed()
 
 
-def save( store: Store , user_id: int , post_id: str , expect: int , title: str , body: str , tags: list[ str ] ) -> Post:
+def save( store: Store , user_id: int , post_id: str , expect: int , title: str , body: str , tags: list[ str ] , sign: bool | None = None ) -> Post:
 	"""The working copy. Readers see none of it until publish."""
 	check_text( title , body )
 	tags = clean_tags( tags )
 	with _Editing( store , user_id , post_id , expect ) as ( _ , post ):
 		post.title , post.body , post.tags = title.strip() , body , tags
+		post.sign = post.sign if sign is None else sign
 		post.updated_at = utc_now()
 	return post
 
 
-def publish( store: Store , user_id: int , post_id: str , expect: int | None = None ) -> Post:
-	"""Make the working copy what readers get."""
+def publish(
+	store: Store , user_id: int , post_id: str , expect: int | None = None ,
+	opens_at: datetime | None = None , at_once: bool = False , signature: str = "" , signed_by: str = "" ,
+) -> Post:
+	"""Make the working copy what readers get: from opens_at, when that is
+	given. A post already waiting for a date keeps it unless at_once. Without a
+	signature it is unsigned, whatever it was before."""
 	with _Editing( store , user_id , post_id , expect ) as ( tx , post ):
 		if not post.title and not post.body.strip():
 			raise Coded( 400 , CODE_INVALID , "there is nothing in this post yet" )
 		now = utc_now()
-		post.live = Live( post.title , post.body , post.tags , post_text.image_ids( post.body ) , to_iso( now ) or "" )
+		was_up = post.up( now )
+		if opens_at is not None:
+			if was_up:
+				raise Coded( 409 , CODE_CONFLICT , "this post is already published; take it down to schedule it" )
+			if post.visibility == PRIVATE:
+				raise Coded( 409 , CODE_CONFLICT , "a private post has nobody to go up for; make it public or unlisted first" )
+			_check_date( opens_at , now )
+			post.opens_at = opens_at
+			_check_order( post , now )
+		elif at_once or not post.published:
+			post.opens_at = None
+		if signature:
+			pgp_keys.check_signature_tx( tx , user_id , signature , signed_by )
+		post.live = Live( post.title , post.body , post.tags , post_text.image_ids( post.body ) , to_iso( now ) or "" , signature , signed_by if signature else "" )
 		post.published = True
-		post.published_at = post.published_at or now
+		if not was_up and post.up( now ):
+			_start_clock( post , now )
+		if post.published_at is None or post.published_at > now:
+			post.published_at = post.opens_at or now
 		blogs.ensure_tx( tx , user_id )
 		_settle_link( tx , post )
 	return post
 
 
 def unpublish( store: Store , user_id: int , post_id: str ) -> Post:
-	"""Take it down. It keeps its link, for when it goes back up."""
+	"""Take it down, or stop it going up. It keeps its link, for when it goes
+	back up, and what was to happen to it on a date still does."""
 	with _Editing( store , user_id , post_id ) as ( _ , post ):
-		post.published = False
+		now = utc_now()
+		if post.scheduled( now ):
+			if post.published_at is not None and post.published_at > now:
+				post.published_at = None
+		elif post.opens_at is not None:
+			_start_clock( post , post.opens_at )
+		post.published , post.opens_at = False , None
 	return post
+
+
+def set_timing(
+	store: Store , user_id: int , post_id: str , change_to: str = "" , change_at: datetime | None = None , change_after: int | None = None ,
+	delete_at: datetime | None = None , delete_after: int | None = None ,
+) -> Post:
+	"""When its visibility changes and when it is deleted, both replaced."""
+	if change_to and ( change_at is None ) == ( change_after is None ):
+		raise Coded( 400 , CODE_INVALID , "change_to needs change_at or change_after, and not both" )
+	if not change_to and not ( change_at is None and change_after is None ):
+		raise Coded( 400 , CODE_INVALID , "change_at and change_after need change_to" )
+	if delete_at is not None and delete_after is not None:
+		raise Coded( 400 , CODE_INVALID , "give delete_at or delete_after, not both" )
+	with _Editing( store , user_id , post_id ) as ( _ , post ):
+		now = utc_now()
+		_check_date( change_at , now )
+		_check_date( delete_at , now )
+		post.change_to , post.change_at , post.change_after = change_to , change_at , change_after
+		post.delete_at , post.delete_after = delete_at , delete_after
+		_check_order( post , now )
+		if post.up( now ):
+			_start_clock( post , now )
+	return post
+
+
+@dataclass
+class Applied:
+	"""One thing apply_due did. visibility is empty for a deletion."""
+
+	post_id: str
+	user_id: int
+	visibility: str = ""
+
+
+def _overdue( post: Post , now: datetime ) -> bool:
+	return not post.deleted and any( due is not None and due <= now for due in ( post.change_due , post.delete_due ) )
+
+
+def apply_due( store: Store ) -> list[ Applied ]:
+	"""Change or delete every post whose time has come. The revision stays: it
+	guards the words, and an open editor would take a new one for someone
+	else's edit."""
+	now = utc_now()
+	waiting = [ key for key , record in store.all( BUCKET_POSTS ) if _overdue( Post.from_record( record ) , now ) ]
+	done: list[ Applied ] = []
+	for post_id in waiting:
+		with store.transaction() as tx:
+			record = tx.get( BUCKET_POSTS , post_id )
+			post = None if record is None else Post.from_record( record )
+			if post is None or not _overdue( post , now ):
+				continue
+			if post.delete_due is not None and post.delete_due <= now:
+				record = post.to_record()
+				mark_deleted( record , post.user_id )
+				applied = Applied( post.id , post.user_id )
+			else:
+				if post.opens_at is not None:
+					_start_clock( post , post.opens_at )
+				applied = Applied( post.id , post.user_id , post.change_to )
+				_show_to( tx , post , post.change_to )
+				post.change_to , post.change_at = "" , None
+				record = post.to_record()
+			tx.put( BUCKET_POSTS , post.id , record )
+		done.append( applied )
+	if done:
+		blogs.changed()
+	return done
 
 
 def revert( store: Store , user_id: int , post_id: str , expect: int | None = None ) -> Post:
@@ -334,17 +554,7 @@ def revert( store: Store , user_id: int , post_id: str , expect: int | None = No
 
 def set_visibility( store: Store , user_id: int , post_id: str , visibility: str ) -> Post:
 	with _Editing( store , user_id , post_id ) as ( tx , post ):
-		before , post.visibility = post.visibility , visibility
-		if before == visibility:
-			return post
-		if visibility == UNLISTED and before == PUBLIC and post.published_at is not None:
-			# The links people already know stop working, a chosen one too.
-			post.link , post.link_chosen , post.old_links = "" , False , []
-		elif visibility == PUBLIC and before == UNLISTED and post.link and not post.link_chosen:
-			# Whoever has the random link still gets here.
-			post.old_links = [ post.link , *post.old_links ][ :OLD_LINKS_MAX ]
-			post.link = ""
-		_settle_link( tx , post )
+		_show_to( tx , post , visibility )
 	return post
 
 
@@ -382,6 +592,9 @@ def restore( store: Store , user_id: int , post_id: str ) -> Post:
 			raise RestoreGoneError()
 		unmark_deleted( record , user_id , False , None )
 		post = Post.from_record( record )
+		if post.delete_due is not None and post.delete_due <= utc_now():
+			# Or the next pass would delete it again.
+			post.delete_at = post.delete_after = None
 		taken = _links_taken( tx , post )
 		post.old_links = [ old for old in post.old_links if old not in taken ]
 		if post.link in taken:
@@ -429,6 +642,13 @@ class PublicIndex:
 	# The images in a post readers may open, with whose post it is: an image is
 	# only shown when it is that author's own file. No other file is reachable.
 	images: dict[ str , set[ int ] ] = field( default_factory=dict )
+	# Public signing keys, by fingerprint, of the accounts with a blog; and the
+	# one each blog signs with now, by the blog's name.
+	keys: dict[ str , str ] = field( default_factory=dict )
+	current_key: dict[ str , str ] = field( default_factory=dict )
+	# When some post next goes up, changes or is deleted: this index is wrong
+	# from then on.
+	good_until: datetime | None = None
 
 
 def public_index( store: Store ) -> PublicIndex:
@@ -436,6 +656,7 @@ def public_index( store: Store ) -> PublicIndex:
 	open_to_readers, on blogs whose account is live."""
 	index = PublicIndex()
 	by_user: dict[ int , Shelf ] = {}
+	now = utc_now()
 	with store.reading() as tx:
 		accounts = { record[ "id" ]: User.from_record( record ) for _ , record in tx.all( BUCKET_USERS ) }
 		for _ , record in tx.all( BUCKET_BLOGS ):
@@ -446,13 +667,25 @@ def public_index( store: Store ) -> PublicIndex:
 			by_user[ user.id ] = index.shelves[ shelf.blog.name ] = shelf
 			for old in shelf.blog.old_names:
 				index.moved[ old ] = shelf.blog.name
+		for _ , record in tx.all( BUCKET_PGP_KEYS ):
+			key , owner = pgp_keys.SigningKey.from_record( record ) , by_user.get( record[ "user_id" ] )
+			if owner is None:
+				continue
+			index.keys.update( key.old )
+			if key.fingerprint:
+				index.keys[ key.fingerprint ] = key.public_key
+			if key.current:
+				index.current_key[ owner.blog.name ] = key.fingerprint
 		for _ , record in tx.all( BUCKET_POSTS ):
 			post = Post.from_record( record )
+			for due in ( post.opens_at , post.change_due , post.delete_due ):
+				if due is not None and due > now and ( index.good_until is None or due < index.good_until ):
+					index.good_until = due
 			found = by_user.get( post.user_id )
-			if found is None or not post.open_to_readers:
+			if found is None or not post.open_to( now ):
 				continue
 			found.by_link[ post.link ] = post
-			if post.listed:
+			if post.visibility == PUBLIC:
 				for old in post.old_links:
 					found.moved[ old ] = post.link
 				found.listed.append( post )
@@ -487,10 +720,17 @@ def _add( tx: Transaction , to_user: User , source: Any , ids: IDMap , options: 
 				texts += [ post.live.title , post.live.body , *post.live.tags ]
 			if post.visibility not in VISIBILITIES or not all( isinstance( text , str ) for text in texts ):
 				raise ValueError( "not a post" )
+			if post.change_to not in ( "" , *VISIBILITIES ) or any( type( after ) is not int for after in ( post.change_after , post.delete_after ) if after is not None ):
+				raise ValueError( "not a post" )
+			if any( at.tzinfo is None for at in ( post.opens_at , post.change_at , post.delete_at ) if at is not None ):
+				raise ValueError( "not a post" )
 			check_text( post.title , post.body )
 			post.tags = clean_tags( post.tags )
 			if post.live is not None:
 				check_text( post.live.title , post.live.body )
+				# Its pictures get new addresses below, so the signature would
+				# not match, and the key may be somebody else's.
+				post.live.signature = post.live.signed_by = ""
 				post.live.tags = clean_tags( post.live.tags )
 		except ( KeyError , TypeError , ValueError , AttributeError , Coded ):
 			raise BadBundleError( "a posts record is not a post" ) from None

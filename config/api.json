@@ -1455,6 +1455,30 @@
             "description": "The working copy, as Markdown. Formulas are $...$ or $$...$$, chemistry \\ce{...}.",
             "type": "string"
           },
+          "change_after": {
+            "description": "Seconds after it goes up, for a post that is not up yet.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "change_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "change_to": {
+            "description": "Who can read it after change_at. Empty when that does not change.",
+            "enum": [
+              "",
+              "public",
+              "unlisted",
+              "private"
+            ],
+            "type": "string"
+          },
           "changed": {
             "description": "Published, with edits readers do not see until it is published again.",
             "type": "boolean"
@@ -1462,6 +1486,21 @@
           "created_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "delete_after": {
+            "description": "Seconds after it goes up, for a post that is not up yet.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "delete_at": {
+            "description": "When it deletes itself.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "excerpt": {
             "description": "The start of the working copy, as plain text.",
@@ -1478,8 +1517,16 @@
             "description": "Whether you set the link yourself.",
             "type": "boolean"
           },
+          "opens_at": {
+            "description": "When readers get it. null when it did not wait.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "published": {
-            "description": "False for a draft, and for a post taken down.",
+            "description": "False for a draft, and for a post taken down. True for one waiting for its date (scheduled).",
             "type": "boolean"
           },
           "published_at": {
@@ -1492,6 +1539,18 @@
           "revision": {
             "description": "Goes up with every change. Send it back when saving.",
             "type": "integer"
+          },
+          "scheduled": {
+            "description": "Published, and waiting for opens_at.",
+            "type": "boolean"
+          },
+          "sign": {
+            "description": "Whether you want the editor to sign it when you publish.",
+            "type": "boolean"
+          },
+          "signed": {
+            "description": "Whether what readers get has a signature.",
+            "type": "boolean"
           },
           "tags": {
             "items": {
@@ -1521,15 +1580,24 @@
         },
         "required": [
           "body",
+          "change_after",
+          "change_at",
+          "change_to",
           "changed",
           "created_at",
+          "delete_after",
+          "delete_at",
           "excerpt",
           "id",
           "link",
           "link_chosen",
+          "opens_at",
           "published",
           "published_at",
           "revision",
+          "scheduled",
+          "sign",
+          "signed",
           "tags",
           "title",
           "updated_at",
@@ -1540,6 +1608,30 @@
       },
       "PostRow": {
         "properties": {
+          "change_after": {
+            "description": "Seconds after it goes up, for a post that is not up yet.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "change_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "change_to": {
+            "description": "Who can read it after change_at. Empty when that does not change.",
+            "enum": [
+              "",
+              "public",
+              "unlisted",
+              "private"
+            ],
+            "type": "string"
+          },
           "changed": {
             "description": "Published, with edits readers do not see until it is published again.",
             "type": "boolean"
@@ -1547,6 +1639,21 @@
           "created_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "delete_after": {
+            "description": "Seconds after it goes up, for a post that is not up yet.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "delete_at": {
+            "description": "When it deletes itself.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "excerpt": {
             "description": "The start of the working copy, as plain text.",
@@ -1563,8 +1670,16 @@
             "description": "Whether you set the link yourself.",
             "type": "boolean"
           },
+          "opens_at": {
+            "description": "When readers get it. null when it did not wait.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "published": {
-            "description": "False for a draft, and for a post taken down.",
+            "description": "False for a draft, and for a post taken down. True for one waiting for its date (scheduled).",
             "type": "boolean"
           },
           "published_at": {
@@ -1577,6 +1692,18 @@
           "revision": {
             "description": "Goes up with every change. Send it back when saving.",
             "type": "integer"
+          },
+          "scheduled": {
+            "description": "Published, and waiting for opens_at.",
+            "type": "boolean"
+          },
+          "sign": {
+            "description": "Whether you want the editor to sign it when you publish.",
+            "type": "boolean"
+          },
+          "signed": {
+            "description": "Whether what readers get has a signature.",
+            "type": "boolean"
           },
           "tags": {
             "items": {
@@ -1605,15 +1732,24 @@
           }
         },
         "required": [
+          "change_after",
+          "change_at",
+          "change_to",
           "changed",
           "created_at",
+          "delete_after",
+          "delete_at",
           "excerpt",
           "id",
           "link",
           "link_chosen",
+          "opens_at",
           "published",
           "published_at",
           "revision",
+          "scheduled",
+          "sign",
+          "signed",
           "tags",
           "title",
           "updated_at",
@@ -17404,6 +17540,376 @@
       },
       "x-feature": "webhooks"
     },
+    "/api/pgp-key": {
+      "get": {
+        "description": "The public half of the PGP key your posts are signed with.",
+        "operationId": "get_api_pgp_key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "created_at": {
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "fingerprint": {
+                      "description": "Empty when you have no key.",
+                      "type": "string"
+                    },
+                    "has_private": {
+                      "description": "Whether the locked private half is kept here, so the editor can sign.",
+                      "type": "boolean"
+                    },
+                    "public_key": {
+                      "description": "Armored. Readers can download it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "created_at",
+                    "fingerprint",
+                    "has_private",
+                    "public_key"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Your signing key",
+        "tags": [
+          "Blog"
+        ]
+      },
+      "post": {
+        "description": "Answers 409 while you have one: remove that first. Posts signed with an earlier key can still be checked.",
+        "operationId": "post_api_pgp_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "private_key": {
+                    "description": "Armored, and locked with a passphrase: one without is refused. Leave it out to sign with gpg yourself.",
+                    "maxLength": 100000,
+                    "type": "string"
+                  },
+                  "public_key": {
+                    "description": "Armored. The name and address in it are public.",
+                    "maxLength": 100000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "public_key"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "created_at": {
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "fingerprint": {
+                      "description": "Empty when you have no key.",
+                      "type": "string"
+                    },
+                    "has_private": {
+                      "description": "Whether the locked private half is kept here, so the editor can sign.",
+                      "type": "boolean"
+                    },
+                    "public_key": {
+                      "description": "Armored. Readers can download it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "created_at",
+                    "fingerprint",
+                    "has_private",
+                    "public_key"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Set your signing key",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/api/pgp-key/delete": {
+      "post": {
+        "description": "It can be restored for ten minutes; after that the private half is gone. Its public half stays with the posts it signed.",
+        "operationId": "post_api_pgp_key_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove your signing key",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/api/pgp-key/private": {
+      "get": {
+        "description": "What the editor unlocks in your browser to sign a post.",
+        "operationId": "get_api_pgp_key_private",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "private_key": {
+                      "description": "Armored, and locked with a passphrase this server never sees.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "private_key"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Your locked private key",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/api/pgp-key/restore": {
+      "post": {
+        "description": "Bring back a key you removed in the last ten minutes.",
+        "operationId": "post_api_pgp_key_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "created_at": {
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "fingerprint": {
+                      "description": "Empty when you have no key.",
+                      "type": "string"
+                    },
+                    "has_private": {
+                      "description": "Whether the locked private half is kept here, so the editor can sign.",
+                      "type": "boolean"
+                    },
+                    "public_key": {
+                      "description": "Armored. Readers can download it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "created_at",
+                    "fingerprint",
+                    "has_private",
+                    "public_key"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Restore your signing key",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
     "/api/portal/owner-login-link": {
       "post": {
         "description": "Only a service account's key, and only once the owner switched on \"Sign me in from ProjectPortal\" for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.",
@@ -17553,13 +18059,14 @@
             }
           },
           {
-            "description": "Keep only drafts, or only what is published.",
+            "description": "Keep only drafts, only what is up, or only what waits for its date.",
             "in": "query",
             "name": "state",
             "schema": {
               "enum": [
                 "draft",
-                "published"
+                "published",
+                "scheduled"
               ],
               "type": "string"
             }
@@ -17667,6 +18174,11 @@
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"
+                  },
+                  "sign": {
+                    "default": true,
+                    "description": "Whether you want the editor to sign it when you publish.",
+                    "type": "boolean"
                   },
                   "tags": {
                     "items": {
@@ -17955,7 +18467,7 @@
     },
     "/api/posts/{post_id}/publish": {
       "post": {
-        "description": "Makes the working copy what readers get. A private post is still only yours to read.",
+        "description": "Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read.",
         "operationId": "post_api_posts_post_id_publish",
         "parameters": [
           {
@@ -17978,12 +18490,33 @@
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"
                   },
+                  "fingerprint": {
+                    "description": "Of the key that signed: it has to be your signing key.",
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  "now": {
+                    "description": "Put a waiting post up at once.",
+                    "type": "boolean"
+                  },
+                  "opens_at": {
+                    "description": "When readers get it: an RFC 3339 time with its offset. Left out, a post already waiting keeps its date, and any other goes up now.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "revision": {
                     "description": "The revision you read. Answers 409, with the current one, if the post changed since.",
                     "type": [
                       "integer",
                       "null"
                     ]
+                  },
+                  "signature": {
+                    "description": "An armored, detached PGP signature of the post's signing text. Needs revision and fingerprint. Without one the post is unsigned. It is not checked here: readers check it.",
+                    "maxLength": 20000,
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -18229,6 +18762,13 @@
                     "description": "The revision you read. Answers 409, with the current one, if the post changed since.",
                     "type": "integer"
                   },
+                  "sign": {
+                    "description": "Whether the editor signs it when you publish. Left out, it stays as it is.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
                   "tags": {
                     "description": "All of them: this replaces the list.",
                     "items": {
@@ -18297,9 +18837,194 @@
         ]
       }
     },
+    "/api/posts/{post_id}/signing-text": {
+      "get": {
+        "description": "The title, tags and text of the working copy as they are signed. Sign it with your PGP key (gpg --armor --detach-sign) and send that to publish. Pictures are covered by their address alone, not by what they show.",
+        "operationId": "get_api_posts_post_id_signing_text",
+        "parameters": [
+          {
+            "description": "The post's id, from GET /api/posts (list_posts over MCP).",
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "revision": {
+                      "description": "Send it with the signature when publishing.",
+                      "type": "integer"
+                    },
+                    "text": {
+                      "description": "What to sign, as UTF-8, exactly: a detached signature of these bytes.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "text"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "What a post's signature is of",
+        "tags": [
+          "Posts"
+        ]
+      }
+    },
+    "/api/posts/{post_id}/timing": {
+      "post": {
+        "description": "Set when who can read it changes, and when it deletes itself. This replaces both: what is left out is cleared. A deletion is like one by hand, for good after ten minutes. To put a post up on a date, publish it with opens_at.",
+        "operationId": "post_api_posts_post_id_timing",
+        "parameters": [
+          {
+            "description": "The post's id, from GET /api/posts (list_posts over MCP).",
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "change_after": {
+                    "description": "Seconds after the post goes up, or from now when it is up.",
+                    "maximum": 316224000,
+                    "minimum": 60,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "change_at": {
+                    "description": "When: an RFC 3339 time with its offset. This or change_after.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "change_to": {
+                    "description": "Who can read it from then on. Empty for no change.",
+                    "enum": [
+                      "",
+                      "public",
+                      "unlisted",
+                      "private"
+                    ],
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "delete_after": {
+                    "description": "Seconds after the post goes up, or from now when it is up.",
+                    "maximum": 316224000,
+                    "minimum": 60,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "delete_at": {
+                    "description": "When it deletes itself: an RFC 3339 time with its offset. This or delete_after.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change or delete a post later",
+        "tags": [
+          "Posts"
+        ]
+      }
+    },
     "/api/posts/{post_id}/unpublish": {
       "post": {
-        "description": "Back to a draft only you can see. It keeps its link for when it is published again.",
+        "description": "Back to a draft only you can see, or, for a scheduled post, it does not go up. It keeps its link for when it is published again. A date it changes or is deleted on still counts.",
         "operationId": "post_api_posts_post_id_unpublish",
         "parameters": [
           {

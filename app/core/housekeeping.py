@@ -19,6 +19,7 @@ from app.models import credentials , login_tokens , mirrors , sessions , utc_now
 from app.models import api_keys
 from app.models import files
 from app.models import invite_links
+from app.models import pgp_keys
 from app.models import posts
 from app.models import sign_in
 from app.models import webhooks
@@ -27,6 +28,9 @@ HOUR_SECONDS = 60 * 60
 # How often every mirror is brought up to date: the scheduler's own tick, so a
 # change reaches the other account within about a minute.
 MIRROR_SECONDS = jobs.TICK_SECONDS
+# How often posts whose time has come are changed or deleted. Readers do not
+# wait for it: see posts.Post.open_to.
+TIMED_POSTS_SECONDS = jobs.TICK_SECONDS
 
 
 def purge( store: db.Store ) -> tuple[ str , str ]:
@@ -53,6 +57,7 @@ def purge( store: db.Store ) -> tuple[ str , str ]:
 		( "invite links" , "{} invite links" , invite_links.purge_dead_invite_links ) ,
 		( "sign-in challenges" , "{} challenges" , sign_in.purge_expired_challenges ) ,
 		( "posts" , "{} posts" , posts.purge ) ,
+		( "signing keys" , "{} signing keys" , pgp_keys.purge ) ,
 		( "webhook rows" , "{} webhook rows" , webhooks.purge_webhooks ) ,
 	)
 	parts: list[ str ] = []
@@ -137,6 +142,30 @@ def sync_mirrors( store: db.Store ) -> tuple[ str , str ]:
 	return f"synced {synced} mirrors" , error
 
 
+def timed_posts( manager: instances.Manager , logger: logs.Logger ) -> jobs.Answer:
+	"""Change or delete the posts whose time has come (posts.apply_due), each
+	written in its own instance's log: nobody was there to see it."""
+	changed , deleted = 0 , 0
+
+	def visit( scope: str , store: db.Store ) -> None:
+		nonlocal changed , deleted
+		for applied in posts.apply_due( store ):
+			detail = { "post_id": applied.post_id , "user_id": applied.user_id }
+			if applied.visibility:
+				changed += 1
+				message , detail[ "visibility" ] = "post visibility changed on schedule" , applied.visibility
+			else:
+				deleted += 1
+				message = "post deleted on schedule"
+			log = logger.for_scope( scope ) if logger.enabled else None
+			if log is not None:
+				log.system( logs.LEVEL_INFO , message , detail )
+
+	failures = manager.each_scope( visit )
+	errors = { scope: str( failure ) or type( failure ).__name__ for scope , failure in failures.items() }
+	return f"changed {changed}, deleted {deleted}" , jobs.ScopeErrors( errors )
+
+
 def purge_instances( manager: instances.Manager , settings: config_live.Holder , logger: logs.Logger ) -> tuple[ str , str ]:
 	"""Delete, for good, the instances archived longer ago than
 	instances.purge_after_days (INST-34). Their rows stay, so an id is never
@@ -161,4 +190,5 @@ def register( registry: Registry , manager: instances.Manager , settings: config
 		registry.register( "prune-logs" , HOUR_SECONDS , lambda: prune_logs( logger ) )
 	registry.register( "backup" , HOUR_SECONDS , lambda: scheduled_backup( manager , settings , logger ) )
 	registry.register( "mirrors" , MIRROR_SECONDS , per_scope( manager , sync_mirrors ) )
+	registry.register( "timed-posts" , TIMED_POSTS_SECONDS , lambda: timed_posts( manager , logger ) )
 	registry.register( "files" , HOUR_SECONDS , per_scope( manager , lambda store: sweep_files( store , settings ) ) )

@@ -53,7 +53,14 @@ const Write = {
 		this.initFormula();
 
 		Dom.onPress( Dom.get( "write-publish" ) , () => this.publish() );
-		Dom.onPress( Dom.get( "write-unpublish" ) , () => this.act( ( post ) => Api.postAction( post.id , "unpublish" ) , "write.unpublished" ) );
+		Dom.onPress( Dom.get( "write-schedule" ) , () => this.schedule() );
+		Dom.onPress( Dom.get( "write-now" ) , () => this.publish( { now: true } ) );
+		Dom.onPress( Dom.get( "write-unpublish" ) , () => this.act( ( post ) => Api.postAction( post.id , "unpublish" ) , this.post.scheduled ? "write.unscheduled" : "write.unpublished" ) );
+		Dom.get( "write-sign" ).addEventListener( "change" , ( event ) => {
+			this.post.sign = event.target.checked;
+			this.touched();
+		} );
+		Timing.init();
 		Dom.onPress( Dom.get( "write-revert" ) , () => this.revert() );
 		Dom.onPress( Dom.get( "write-delete" ) , () => this.remove() );
 		Dom.onPress( Dom.get( "write-copy" ) , () => Dom.copy( Dom.get( "write-url" ) ) );
@@ -97,7 +104,7 @@ const Write = {
 			return;
 		}
 		const turn = this.turn = ( this.turn || 0 ) + 1;
-		let post = { id: "" , title: "" , body: "" , tags: [] , visibility: "public" , published: false , changed: false , link: "" , url: "" , revision: 0 };
+		let post = { id: "" , title: "" , body: "" , tags: [] , visibility: "public" , published: false , changed: false , link: "" , url: "" , revision: 0 , scheduled: false , opens_at: null , change_to: "" , change_at: null , change_after: null , delete_at: null , delete_after: null , sign: true , signed: false };
 		if ( id !== "" ) {
 			try {
 				post = await Api.getPost( id );
@@ -126,12 +133,14 @@ const Write = {
 	// What the server answered: everything but the text, which may be ahead.
 	adopt( post ) {
 		const { body , ...rest } = post;
+		// Ticked since that answer was asked for.
+		if ( this.dirty && this.post && this.post.id === rest.id ) rest.sign = this.post.sign;
 		this.post = rest;
 		Posts.stale = true;
 		const badges = Posts.badges( rest );
 		Dom.get( "write-badges" ).replaceChildren( ...badges );
 		Dom.text( Dom.get( "write-publish-label" ) , I18n.get( rest.published ? "write.update" : "write.publish" ) );
-		Dom.get( "write-publish" ).disabled = rest.published && !rest.changed && !this.dirty;
+		Dom.get( "write-publish" ).disabled = rest.published && !rest.changed && !this.dirty && !( Pgp.ready() && rest.sign !== rest.signed );
 		Dom.all( "input[name=write-visibility]" ).forEach( ( input ) => { input.checked = input.value === rest.visibility; } );
 		const open = rest.url !== "";
 		Dom.show( Dom.get( "write-view" ) , open );
@@ -142,10 +151,47 @@ const Write = {
 		Dom.text( Dom.get( "write-link-help" ) , open ? "" : rest.link !== "" ? I18n.get( "write.link_ready" ).replace( "{link}" , () => rest.link ) : I18n.get( rest.visibility === "unlisted" ? "write.link_random" : "write.link_title" ) );
 		Dom.show( Dom.get( "write-link-help" ) , !open );
 		Dom.show( Dom.get( "write-unpublish" ) , rest.published );
+		Dom.text( Dom.get( "write-unpublish" ) , I18n.get( rest.scheduled ? "write.unschedule" : "write.unpublish" ) );
+		Dom.show( Dom.get( "write-schedule" ) , ( !rest.published || rest.scheduled ) && rest.visibility !== "private" );
+		Dom.text( Dom.get( "write-schedule" ) , I18n.get( rest.scheduled ? "write.reschedule" : "write.schedule" ) );
+		Dom.show( Dom.get( "write-now" ) , rest.scheduled );
+		this.paintSign();
+		Timing.paint( rest );
+		this.watch( rest );
 		Dom.show( Dom.get( "write-revert" ) , rest.published && rest.changed );
 		Dom.show( Dom.get( "write-delete" ) , rest.id !== "" );
 		Dom.show( Dom.get( "write-conflict" ) , this.conflict );
 		document.title = I18n.get( "nav.page_title" ).replace( "{screen}" , () => rest.title || I18n.get( rest.id ? "posts.untitled" : "write.new" ) ).replace( "{app}" , I18n.get( "app.title" ) );
+	},
+
+	paintSign() {
+		if ( !this.post ) return;
+		Dom.show( Dom.get( "write-sign-box" ) , Pgp.ready() );
+		Dom.get( "write-sign" ).checked = this.post.sign;
+	},
+
+	// Looks again just after something was due to happen to the open post: the
+	// server does it by itself, within half a minute.
+	watch( post ) {
+		window.clearTimeout( this.watching );
+		const due = [ post.scheduled ? post.opens_at : null , post.change_at , post.delete_at ].filter( Boolean ).map( ( at ) => new Date( at ).getTime() );
+		if ( post.id === "" || due.length === 0 ) return;
+		const wait = Math.max( Math.min( ...due ) - Date.now() , 0 ) + 35000;
+		// A longer wait than a timer can hold is not one a page stays open for.
+		if ( wait > 0x7fffffff ) return;
+		this.watching = window.setTimeout( () => this.inTurn( async () => {
+			if ( !this.post || this.post.id !== post.id ) return;
+			try {
+				const found = await Api.getPost( post.id );
+				if ( this.post && this.post.id === post.id && !this.conflict && found.revision === this.post.revision ) this.adopt( found );
+			} catch ( error ) {
+				if ( error.status !== 404 || Nav.current() !== "write" ) return;
+				this.dirty = false;
+				this.post = null;
+				App.showError( I18n.get( "write.gone" ) );
+				Nav.show( "posts" );
+			}
+		} ) , wait );
 	},
 
 	fitTitle() {
@@ -196,6 +242,7 @@ const Write = {
 			title: Dom.get( "write-title" ).value.replace( /\s+/g , " " ).trim(),
 			body: Editor.markdown(),
 			tags: Dom.get( "write-tags" ).value.split( "," ).map( ( tag ) => tag.trim() ).filter( Boolean ),
+			sign: this.post.sign,
 		};
 	},
 
@@ -259,10 +306,36 @@ const Write = {
 		return true;
 	},
 
-	publish() {
-		const first = !this.post.published;
-		const words = first ? ( this.post.visibility === "private" ? "write.published_private" : "write.published" ) : "write.updated";
-		return this.act( ( post ) => Api.postAction( post.id , "publish" , { revision: post.revision } ) , words );
+	// extra is opens_at or now. Signing asks for the passphrase first, so that
+	// a change of mind leaves everything as it was.
+	async publish( extra = {} ) {
+		const { published , scheduled , visibility } = this.post;
+		const sign = Pgp.ready() && this.post.sign;
+		if ( sign && !await Pgp.unlock() ) return false;
+		const words = extra.opens_at ? "write.scheduled"
+			: published && !extra.now ? "write.updated"
+				: visibility === "private" ? "write.published_private" : "write.published";
+		return this.act( async ( post ) => {
+			const body = { revision: post.revision , ...extra };
+			if ( sign ) {
+				const asked = await Api.signingText( post.id );
+				if ( asked.revision !== post.revision ) throw new Error( I18n.get( "write.conflict" ) );
+				Object.assign( body , await Pgp.sign( asked.text ) );
+			}
+			return Api.postAction( post.id , "publish" , body );
+		} , words );
+	},
+
+	async schedule() {
+		const start = this.post.scheduled ? new Date( this.post.opens_at ) : new Date( Math.ceil( ( Date.now() + 60000 ) / 3600000 ) * 3600000 );
+		let at = null;
+		await Dom.form( {
+			title: I18n.get( "write.schedule_heading" ),
+			submit: I18n.get( "write.schedule" ),
+			fields: [ { name: "at" , type: "datetime-local" , required: true , label: I18n.get( "write.schedule_label" ) , value: Timing.toInput( start ) , help: Timing.zone() + " " + I18n.get( "write.schedule_help" ) } ],
+			save: async ( values ) => { at = Timing.fromInput( values.at ); },
+		} );
+		if ( at ) await this.publish( { opens_at: at } );
 	},
 
 	keepMine() {

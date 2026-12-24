@@ -98,3 +98,11 @@ def lead( markdown: str ) -> str:
 
 def clean_tag( tag: str ) -> str:
 	return re.sub( r"\s+" , " " , tag.replace( "/" , " " ).replace( "," , " " ) ).strip().lstrip( "#" ).strip()
+
+
+def signed_text( title: str , tags: list[ str ] , body: str ) -> str:
+	"""What a post's PGP signature is of, as UTF-8. This is the only place that
+	says so: the editor signs what GET /api/posts/{post_id}/signing-text
+	answers, and the public site serves the same words as a file. Changing it
+	breaks every signature there is."""
+	return f"Title: {title}\nTags: {', '.join( tags )}\n\n{body}\n"

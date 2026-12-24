@@ -327,6 +327,7 @@ const App = {
 			loading.push( Files.init( me ) );
 			loading.push( Posts.init() );
 			loading.push( Blog.init() );
+			loading.push( Pgp.init( me ) );
 			Write.init();
 		}
 

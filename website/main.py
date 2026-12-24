@@ -9,6 +9,7 @@ from typing import Any , Callable
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
+from starlette.convertors import Convertor , register_url_convertor
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse , PlainTextResponse , RedirectResponse , Response , StreamingResponse
@@ -18,6 +19,21 @@ from website import feeds
 from website.guard import Guard
 from website.pages import Pages , blog_path
 from website.source import Away , Missing , Source
+
+
+class SignedFile( Convertor[ str ] ):
+	"""<link>.txt or <link>.asc: a post's own link has no dot in it."""
+
+	regex = r"[A-Za-z0-9_-]+\.(?:txt|asc)"
+
+	def convert( self , value: str ) -> str:
+		return value
+
+	def to_string( self , value: str ) -> str:
+		return value
+
+
+register_url_convertor( "signed_file" , SignedFile() )
 
 NOINDEX = { "x-robots-tag": "noindex, nofollow" }
 
@@ -34,6 +50,7 @@ def static_files( root: Path ) -> dict[ str , Path ]:
 	for path in katex.rglob( "*" ):
 		if path.is_file():
 			files[ "vendor/katex/" + path.relative_to( katex ).as_posix() ] = path
+	files[ "vendor/openpgp.min.js" ] = shared / "vendor" / "openpgp" / "openpgp.min.js"
 	return files
 
 
@@ -69,6 +86,25 @@ def build( root: Path , source: Source ) -> Starlette:
 		if "moved" in found:
 			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}" , 301 )
 		return HTMLResponse( pages.post( found ) , headers=None if found[ "post" ][ "listed" ] else NOINDEX )
+
+	async def signed_file( request: Request ) -> Response:
+		"""The words a signature is of, or the signature, as files gpg takes."""
+		name , ( link , _ , kind ) = request.path_params[ "name" ] , request.path_params[ "file" ].rpartition( "." )
+		found = await ask( "blogs" , name , link )
+		if "moved" in found:
+			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}.{kind}" , 301 )
+		if found[ "signed" ] is None:
+			raise Missing()
+		headers = {} if found[ "post" ][ "listed" ] else dict( NOINDEX )
+		if kind == "txt":
+			return PlainTextResponse( found[ "signed" ][ "text" ] , headers=headers )
+		return Response( found[ "signed" ][ "signature" ] + "\n" , media_type="application/pgp-signature" , headers={ **headers , "content-disposition": f'attachment; filename="{link}.asc"' } )
+
+	async def blog_key( request: Request ) -> Response:
+		found = await ask( "keys" , request.path_params[ "name" ] , fingerprint=request.query_params.get( "fingerprint" , "" )[ :64 ] )
+		if "moved" in found:
+			return RedirectResponse( blog_path( found[ "moved" ][ "blog" ] ) + "/key.asc" , 301 )
+		return Response( found[ "public_key" ] + "\n" , media_type="application/pgp-keys" , headers={ "content-disposition": f'attachment; filename="{found[ "fingerprint" ]}.asc"' } )
 
 	def feed( title: str , description: str , home: str , found: dict[ str , Any ] ) -> Response:
 		site = found[ "site" ][ "url" ]
@@ -134,6 +170,8 @@ def build( root: Path , source: Source ) -> Starlette:
 		( "/{name}" , blog ) ,
 		( "/{name}/feed.xml" , blog_feed ) ,
 		( "/{name}/tag/{tag}" , blog ) ,
+		( "/{name}/key.asc" , blog_key ) ,
+		( "/{name}/{file:signed_file}" , signed_file ) ,
 		( "/{name}/{link}" , post ) ,
 	]
 	app = Starlette(

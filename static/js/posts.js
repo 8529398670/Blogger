@@ -37,12 +37,22 @@ const Posts = {
 		Undo.record( { label: I18n.get( "undo.deleted_post" ) , toast: true , undo: restore , redo: remove } );
 	},
 
-	// Who can read it now, in a word or two.
+	// A date and time in this browser's own zone.
+	moment( value ) {
+		return new Date( value ).toLocaleString( undefined , { dateStyle: "medium" , timeStyle: "short" } );
+	},
+
+	// Who can read it now, in a word or two, and what will happen to it.
 	badges( post ) {
 		const shown = [];
+		const on = ( key , at ) => I18n.get( key ).replace( "{time}" , () => this.moment( at ) );
 		if ( !post.published ) shown.push( Dom.badge( I18n.get( "posts.draft" ) , "secondary" ) );
-		else if ( post.visibility === "public" ) shown.push( Dom.badge( I18n.get( "posts.public" ) , "success" ) );
+		else if ( post.scheduled ) shown.push( Dom.badge( on( "posts.goes_up" , post.opens_at ) , "primary" ) );
+		if ( post.published && !post.scheduled && post.visibility === "public" ) shown.push( Dom.badge( I18n.get( "posts.public" ) , "success" ) );
 		if ( post.visibility !== "public" ) shown.push( Dom.badge( I18n.get( "posts." + post.visibility ) , post.visibility === "private" ? "dark" : "info" ) );
+		if ( post.change_to && post.change_at && post.change_to !== post.visibility ) shown.push( Dom.badge( on( "posts.becomes_" + post.change_to , post.change_at ) , "secondary" ) );
+		if ( post.delete_at ) shown.push( Dom.badge( on( "posts.deletes" , post.delete_at ) , "danger" ) );
+		if ( post.published && post.signed ) shown.push( Dom.badge( I18n.get( "posts.signed" ) , "secondary" ) );
 		if ( post.changed ) shown.push( Dom.badge( I18n.get( "posts.changed" ) , "warning" ) );
 		return shown;
 	},

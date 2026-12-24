@@ -2317,6 +2317,11 @@
             "maxLength": 200000,
             "type": "string"
           },
+          "sign": {
+            "default": true,
+            "description": "Whether you want the editor to sign it when you publish.",
+            "type": "boolean"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -2788,6 +2793,24 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": true,
+        "title": "Your signing key"
+      },
+      "description": "The public half of the PGP key your posts are signed with.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_pgp_key",
+      "route": "GET /api/pgp-key",
+      "title": "Your signing key"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
         "title": "One of your posts"
       },
       "description": "A post with its text: the working copy, which may be ahead of what readers see (changed).",
@@ -2807,6 +2830,32 @@
       "name": "get_post",
       "route": "GET /api/posts/{post_id}",
       "title": "One of your posts"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "What a post's signature is of"
+      },
+      "description": "The title, tags and text of the working copy as they are signed. Sign it with your PGP key (gpg --armor --detach-sign) and send that to publish. Pictures are covered by their address alone, not by what they show.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "post_id": {
+            "description": "The post's id, from GET /api/posts (list_posts over MCP).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_post_signing_text",
+      "route": "GET /api/posts/{post_id}/signing-text",
+      "title": "What a post's signature is of"
     },
     {
       "adminOnly": false,
@@ -2924,10 +2973,11 @@
             "type": "string"
           },
           "state": {
-            "description": "Keep only drafts, or only what is published.",
+            "description": "Keep only drafts, only what is up, or only what waits for its date.",
             "enum": [
               "draft",
-              "published"
+              "published",
+              "scheduled"
             ],
             "type": "string"
           },
@@ -3046,10 +3096,26 @@
         "readOnlyHint": false,
         "title": "Publish a post, or its latest edits"
       },
-      "description": "Makes the working copy what readers get. A private post is still only yours to read.",
+      "description": "Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "fingerprint": {
+            "description": "Of the key that signed: it has to be your signing key.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "now": {
+            "description": "Put a waiting post up at once.",
+            "type": "boolean"
+          },
+          "opens_at": {
+            "description": "When readers get it: an RFC 3339 time with its offset. Left out, a post already waiting keeps its date, and any other goes up now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "post_id": {
             "description": "The post's id, from GET /api/posts (list_posts over MCP).",
             "type": "string"
@@ -3060,6 +3126,11 @@
               "integer",
               "null"
             ]
+          },
+          "signature": {
+            "description": "An armored, detached PGP signature of the post's signing text. Needs revision and fingerprint. Without one the post is unsigned. It is not checked here: readers check it.",
+            "maxLength": 20000,
+            "type": "string"
           }
         },
         "required": [
@@ -3326,6 +3397,13 @@
             "description": "The revision you read. Answers 409, with the current one, if the post changed since.",
             "type": "integer"
           },
+          "sign": {
+            "description": "Whether the editor signs it when you publish. Left out, it stays as it is.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "tags": {
             "description": "All of them: this replaces the list.",
             "items": {
@@ -3382,6 +3460,74 @@
       "name": "set_post_link",
       "route": "POST /api/posts/{post_id}/link",
       "title": "Set a post's link"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Change or delete a post later"
+      },
+      "description": "Set when who can read it changes, and when it deletes itself. This replaces both: what is left out is cleared. A deletion is like one by hand, for good after ten minutes. To put a post up on a date, publish it with opens_at.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "change_after": {
+            "description": "Seconds after the post goes up, or from now when it is up.",
+            "maximum": 316224000,
+            "minimum": 60,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "change_at": {
+            "description": "When: an RFC 3339 time with its offset. This or change_after.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "change_to": {
+            "description": "Who can read it from then on. Empty for no change.",
+            "enum": [
+              "",
+              "public",
+              "unlisted",
+              "private"
+            ],
+            "type": "string"
+          },
+          "delete_after": {
+            "description": "Seconds after the post goes up, or from now when it is up.",
+            "maximum": 316224000,
+            "minimum": 60,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "delete_at": {
+            "description": "When it deletes itself: an RFC 3339 time with its offset. This or delete_after.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "post_id": {
+            "description": "The post's id, from GET /api/posts (list_posts over MCP).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ],
+        "type": "object"
+      },
+      "name": "set_post_timing",
+      "route": "POST /api/posts/{post_id}/timing",
+      "title": "Change or delete a post later"
     },
     {
       "adminOnly": false,
@@ -3695,7 +3841,7 @@
         "readOnlyHint": false,
         "title": "Take a post down"
       },
-      "description": "Back to a draft only you can see. It keeps its link for when it is published again.",
+      "description": "Back to a draft only you can see, or, for a scheduled post, it does not go up. It keeps its link for when it is published again. A date it changes or is deleted on still counts.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

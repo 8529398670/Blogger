@@ -270,6 +270,7 @@
 									<select id="posts-filter" class="form-select" data-i18n-attr="aria-label:posts.filter_label">
 										<option value="" data-i18n="posts.filter_all"></option>
 										<option value="state:draft" data-i18n="posts.filter_drafts"></option>
+										<option value="state:scheduled" data-i18n="posts.filter_scheduled"></option>
 										<option value="state:published" data-i18n="posts.filter_published"></option>
 										<option value="visibility:public" data-i18n="posts.public"></option>
 										<option value="visibility:unlisted" data-i18n="posts.unlisted"></option>
@@ -302,6 +303,7 @@
 						<span id="write-status" class="small text-body-secondary" role="status"></span>
 						<div class="d-flex align-items-center gap-2 ms-auto">
 							<a id="write-view" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" data-i18n="posts.view_button" hidden></a>
+							<button id="write-schedule" type="button" class="btn btn-sm btn-outline-secondary" data-write data-i18n="write.schedule" hidden></button>
 							<button id="write-publish" type="button" class="btn btn-sm btn-primary" data-write><span id="write-publish-label"></span></button>
 						</div>
 					</div>
@@ -403,7 +405,49 @@
 									<p id="write-tags-help" class="form-text mb-0" data-i18n="write.tags_help"></p>
 								</div>
 							</section>
+							<section class="card">
+								<div class="card-body">
+									<h3 class="card-title" data-i18n="timing.heading"></h3>
+									<p id="timing-now" class="small" hidden></p>
+									<form id="timing-form" class="vstack gap-3" autocomplete="off" data-write>
+										<div>
+											<label for="timing-change" class="form-label" data-i18n="timing.change_label"></label>
+											<select id="timing-change" class="form-select">
+												<option value="" data-i18n="timing.change_none"></option>
+												<option value="public" data-i18n="posts.public"></option>
+												<option value="unlisted" data-i18n="posts.unlisted"></option>
+												<option value="private" data-i18n="posts.private"></option>
+											</select>
+											<div id="timing-change-when" class="input-group mt-2" hidden></div>
+											<p id="timing-change-help" class="form-text mb-0" data-i18n="timing.unlisted_help" hidden></p>
+										</div>
+										<div>
+											<label for="timing-delete" class="form-label" data-i18n="timing.delete_label"></label>
+											<select id="timing-delete" class="form-select">
+												<option value="" data-i18n="timing.delete_never"></option>
+												<option value="yes" data-i18n="timing.delete_yes"></option>
+											</select>
+											<div id="timing-delete-when" class="input-group mt-2" hidden></div>
+											<p id="timing-delete-help" class="form-text mb-0" data-i18n="timing.delete_help" hidden></p>
+										</div>
+										<div>
+											<button id="timing-save" type="submit" class="btn btn-sm btn-outline-secondary" data-i18n="ui.save" disabled></button>
+											<p id="timing-zone" class="form-text mb-0"></p>
+										</div>
+									</form>
+								</div>
+							</section>
+							<section id="write-sign-box" class="card" data-write hidden>
+								<div class="card-body">
+									<div class="form-check">
+										<input id="write-sign" class="form-check-input" type="checkbox" aria-describedby="write-sign-help" />
+										<label class="form-check-label fw-semibold" for="write-sign" data-i18n="write.sign_label"></label>
+									</div>
+									<p id="write-sign-help" class="form-text mb-0" data-i18n="write.sign_help"></p>
+								</div>
+							</section>
 							<div class="d-flex flex-wrap gap-2" data-write>
+								<button id="write-now" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.now" hidden></button>
 								<button id="write-unpublish" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.unpublish" hidden></button>
 								<button id="write-revert" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.revert" hidden></button>
 								<button id="write-delete" type="button" class="btn btn-sm btn-outline-danger" data-i18n="posts.delete_button" hidden></button>
@@ -438,6 +482,27 @@
 									<a id="blog-view" class="btn btn-outline-secondary" target="_blank" rel="noopener" data-i18n="posts.view_blog" hidden></a>
 								</div>
 							</form>
+						</div>
+					</section>
+					<section class="card">
+						<div class="card-body">
+							<h3 class="card-title" data-i18n="pgp.heading"></h3>
+							<p class="text-body-secondary" data-i18n="pgp.description"></p>
+							<div id="pgp-none" class="d-flex flex-wrap gap-2" data-write hidden>
+								<button id="pgp-generate" type="button" class="btn btn-primary" data-i18n="pgp.generate"></button>
+								<button id="pgp-paste" type="button" class="btn btn-outline-secondary" data-i18n="pgp.paste"></button>
+								<button id="pgp-open" type="button" class="btn btn-outline-secondary" data-i18n="pgp.open"></button>
+								<input id="pgp-file" type="file" accept=".asc,.gpg,.pgp,.key,.txt" hidden />
+							</div>
+							<div id="pgp-some" hidden>
+								<p class="mb-1" data-i18n="pgp.fingerprint"></p>
+								<p class="font-monospace text-break"><span id="pgp-fingerprint"></span></p>
+								<div class="d-flex flex-wrap gap-2">
+									<button id="pgp-copy" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="pgp.copy"></button>
+									<button id="pgp-backup" type="button" class="btn btn-sm btn-outline-secondary" data-write data-i18n="pgp.backup"></button>
+									<button id="pgp-remove" type="button" class="btn btn-sm btn-outline-danger" data-write data-i18n="pgp.remove"></button>
+								</div>
+							</div>
 						</div>
 					</section>
 				</section>
@@ -1691,6 +1756,8 @@
 	<script src="/js/mdwrite.js"></script>
 	<script src="/js/editor.js"></script>
 	<script src="/js/posts.js"></script>
+	<script src="/js/pgp.js"></script>
+	<script src="/js/timing.js"></script>
 	<script src="/js/write.js"></script>
 	<script src="/js/blog.js"></script>
 	<script src="/js/about.js"></script>

@@ -5,6 +5,7 @@ from the public site (app/core/public_socket.py), not from these routes.
 """
 from __future__ import annotations
 
+from datetime import datetime , timezone
 from typing import Annotated , Any , ClassVar , Literal
 
 from msgspec import Meta
@@ -15,7 +16,7 @@ from app.apidocs import PATH , QUERY , Reply , route
 from app.apidocs import Request as RequestType
 from app.core.logs import KIND_ADMIN
 from app.core.security import actor_from
-from app.models import RestoreError , blogs , files , images , post_text , to_iso
+from app.models import RestoreError , blogs , files , images , pgp_keys , post_text , to_iso , utc_now
 from app.models import posts as models
 from app.routes.admin import OkReply
 from app.routes.helpers import DateTime , Dir , Page , Paged , Refused , get_config , get_store , match_rows , restore_refusal , run , sorted_page
@@ -33,7 +34,8 @@ class PostRow( Reply ):
 	excerpt: Annotated[ str , Meta( description="The start of the working copy, as plain text." ) ]
 	tags: list[ str ]
 	visibility: Visibility
-	published: Annotated[ bool , Meta( description="False for a draft, and for a post taken down." ) ]
+	published: Annotated[ bool , Meta( description="False for a draft, and for a post taken down. True for one waiting for its date (scheduled)." ) ]
+	scheduled: Annotated[ bool , Meta( description="Published, and waiting for opens_at." ) ]
 	changed: Annotated[ bool , Meta( description="Published, with edits readers do not see until it is published again." ) ]
 	link: Annotated[ str , Meta( description="The last part of its address. Empty until it has one; a private post has none." ) ]
 	link_chosen: Annotated[ bool , Meta( description="Whether you set the link yourself." ) ]
@@ -42,6 +44,14 @@ class PostRow( Reply ):
 	created_at: DateTime
 	updated_at: DateTime
 	published_at: DateTime | None
+	opens_at: Annotated[ DateTime | None , Meta( description="When readers get it. null when it did not wait." ) ]
+	change_to: Annotated[ Literal[ "" , "public" , "unlisted" , "private" ] , Meta( description="Who can read it after change_at. Empty when that does not change." ) ]
+	change_at: DateTime | None
+	change_after: Annotated[ int | None , Meta( description="Seconds after it goes up, for a post that is not up yet." ) ]
+	delete_at: Annotated[ DateTime | None , Meta( description="When it deletes itself." ) ]
+	delete_after: Annotated[ int | None , Meta( description="Seconds after it goes up, for a post that is not up yet." ) ]
+	sign: Annotated[ bool , Meta( description="Whether you want the editor to sign it when you publish." ) ]
+	signed: Annotated[ bool , Meta( description="Whether what readers get has a signature." ) ]
 
 
 class Post( PostRow ):
@@ -65,6 +75,15 @@ def _fields( post: models.Post , home: str ) -> dict[ str , Any ]:
 		"created_at": to_iso( post.created_at ) ,
 		"updated_at": to_iso( post.updated_at ) ,
 		"published_at": to_iso( post.published_at ) ,
+		"scheduled": post.scheduled( utc_now() ) ,
+		"opens_at": to_iso( post.opens_at ) ,
+		"change_to": post.change_to ,
+		"change_at": to_iso( post.change_due ) ,
+		"change_after": post.change_after ,
+		"delete_at": to_iso( post.delete_due ) ,
+		"delete_after": post.delete_after ,
+		"sign": post.sign ,
+		"signed": post.live is not None and post.live.signature != "" ,
 	}
 
 
@@ -93,7 +112,7 @@ class PostPath( RequestType ):
 class ListPosts( Page ):
 	q: Annotated[ str , QUERY , Meta( description="Keep posts whose title, text or tags contain this, in any case." ) ] = ""
 	visibility: Annotated[ Literal[ "public" , "unlisted" , "private" ] , QUERY , Meta( description="Keep only these." ) ] = ""  # type: ignore[assignment]
-	state: Annotated[ Literal[ "draft" , "published" ] , QUERY , Meta( description="Keep only drafts, or only what is published." ) ] = ""  # type: ignore[assignment]
+	state: Annotated[ Literal[ "draft" , "published" , "scheduled" ] , QUERY , Meta( description="Keep only drafts, only what is up, or only what waits for its date." ) ] = ""  # type: ignore[assignment]
 	sort: Annotated[ Literal[ "title" , "updated_at" , "published_at" ] , QUERY , Meta( description="Field to sort the whole list by. Default: last changed first." ) ] = ""  # type: ignore[assignment]
 	dir: Dir = ""  # type: ignore[assignment]
 
@@ -113,7 +132,8 @@ def list_posts( request: Request , body: ListPosts ) -> PostsReply:
 	if body.visibility:
 		found = [ post for post in found if post.visibility == body.visibility ]
 	if body.state:
-		found = [ post for post in found if post.published == ( body.state == "published" ) ]
+		now = utc_now()
+		found = [ post for post in found if body.state == ( "draft" if not post.published else "scheduled" if post.scheduled( now ) else "published" ) ]
 	texts = match_rows( [ { "post": post , "title": post.title , "body": post.body , "tags": " ".join( post.tags ) } for post in found ] , body.q , "title" , "body" , "tags" )
 	home = _home( request )
 	page = sorted_page( [ PostRow( **_fields( text[ "post" ] , home ) ) for text in texts ] , body.sort , body.dir , body )
@@ -125,6 +145,7 @@ class CreatePost( RequestType ):
 	body: Annotated[ str , Meta( max_length=models.BODY_MAX , description="Markdown." ) ] = ""
 	tags: list[ str ] = []
 	visibility: Visibility = "public"
+	sign: Annotated[ bool , Meta( description="Whether you want the editor to sign it when you publish." ) ] = True
 
 
 @route(
@@ -135,7 +156,7 @@ class CreatePost( RequestType ):
 	mcp="create_post" ,
 )
 def create_post( request: Request , body: CreatePost ) -> Post:
-	post = models.create( get_store( request ) , _me( request ) , body.title , body.body , body.tags , body.visibility )
+	post = models.create( get_store( request ) , _me( request ) , body.title , body.body , body.tags , body.visibility , body.sign )
 	audit( request , KIND_ADMIN , "post created" , { "post_id": post.id } )
 	return _full( request , post )
 
@@ -158,6 +179,7 @@ class SavePost( PostPath ):
 	title: Annotated[ str , Meta( max_length=models.TITLE_MAX ) ]
 	body: Annotated[ str , Meta( max_length=models.BODY_MAX , description="Markdown." ) ]
 	tags: Annotated[ list[ str ] , Meta( description="All of them: this replaces the list." ) ]
+	sign: Annotated[ bool | None , Meta( description="Whether the editor signs it when you publish. Left out, it stays as it is." ) ] = None
 
 
 @route(
@@ -168,35 +190,78 @@ class SavePost( PostPath ):
 )
 def save_post( request: Request , body: SavePost ) -> Post:
 	try:
-		post = models.save( get_store( request ) , _me( request ) , body.post_id , body.revision , body.title , body.body , body.tags )
+		post = models.save( get_store( request ) , _me( request ) , body.post_id , body.revision , body.title , body.body , body.tags , body.sign )
 	except models.StaleError as error:
 		raise _stale( error ) from None
 	return _full( request , post )
 
 
-class PublishPost( PostPath ):
+class SigningText( Reply ):
+	text: Annotated[ str , Meta( description="What to sign, as UTF-8, exactly: a detached signature of these bytes." ) ]
+	revision: Annotated[ int , Meta( description="Send it with the signature when publishing." ) ]
+
+
+@route(
+	"GET /api/posts/{post_id}/signing-text" , summary="What a post's signature is of" ,
+	tag="Posts" ,
+	description="The title, tags and text of the working copy as they are signed. Sign it with your PGP key (gpg --armor --detach-sign) and send that to publish. "
+	"Pictures are covered by their address alone, not by what they show." ,
+	mcp="get_post_signing_text" , read_only=True ,
+)
+def get_signing_text( request: Request , body: PostPath ) -> SigningText:
+	post = models.get( get_store( request ) , body.post_id )
+	if post is None or post.deleted or post.user_id != _me( request ):
+		raise Refused( 404 , models.NO_SUCH_POST )
+	return SigningText( text=post_text.signed_text( post.title , post.tags , post.body ) , revision=post.revision )
+
+
+class RevertPost( PostPath ):
 	revision: Annotated[ int | None , Meta( description="The revision you read. Answers 409, with the current one, if the post changed since." ) ] = None
+
+
+class PublishPost( RevertPost ):
+	opens_at: Annotated[ str | None , Meta( description="When readers get it: an RFC 3339 time with its offset. Left out, a post already waiting keeps its date, and any other goes up now." , extra_json_schema={ "format": "date-time" } ) ] = None
+	now: Annotated[ bool , Meta( description="Put a waiting post up at once." ) ] = False
+	signature: Annotated[ str , Meta( max_length=pgp_keys.SIGNATURE_MAX , description="An armored, detached PGP signature of the post's signing text. Needs revision and fingerprint. Without one the post is unsigned. It is not checked here: readers check it." ) ] = ""
+	fingerprint: Annotated[ str , Meta( max_length=64 , description="Of the key that signed: it has to be your signing key." ) ] = ""
+
+
+def _time( value: str | None , field: str ) -> datetime | None:
+	if value is None:
+		return None
+	try:
+		when = datetime.fromisoformat( value.strip() ).astimezone( timezone.utc ) if datetime.fromisoformat( value.strip() ).tzinfo else None
+	except ( ValueError , OverflowError ):
+		when = None
+	if when is None:
+		raise Refused( 400 , f"{field} must be an RFC 3339 time with its offset" )
+	return when
 
 
 @route(
 	"POST /api/posts/{post_id}/publish" , summary="Publish a post, or its latest edits" ,
 	tag="Posts" , errors=( 409 , ) ,
-	description="Makes the working copy what readers get. A private post is still only yours to read." ,
+	description="Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read." ,
 	mcp="publish_post" ,
 )
 def publish_post( request: Request , body: PublishPost ) -> Post:
+	opens_at = _time( body.opens_at , "opens_at" )
+	if body.now and opens_at is not None:
+		raise Refused( 400 , "give now or opens_at, not both" )
+	if body.signature and body.revision is None:
+		raise Refused( 400 , "a signature needs the revision it was made for" )
 	try:
-		post = models.publish( get_store( request ) , _me( request ) , body.post_id , body.revision )
+		post = models.publish( get_store( request ) , _me( request ) , body.post_id , body.revision , opens_at , body.now , pgp_keys.tidy( body.signature ) , body.fingerprint.replace( " " , "" ).upper() )
 	except models.StaleError as error:
 		raise _stale( error ) from None
-	audit( request , KIND_ADMIN , "post published" , { "post_id": post.id , "visibility": post.visibility } )
+	audit( request , KIND_ADMIN , "post scheduled" if post.scheduled( utc_now() ) else "post published" , { "post_id": post.id , "visibility": post.visibility , "opens_at": to_iso( post.opens_at ) , "signed": body.signature != "" } )
 	return _full( request , post )
 
 
 @route(
 	"POST /api/posts/{post_id}/unpublish" , summary="Take a post down" ,
 	tag="Posts" ,
-	description="Back to a draft only you can see. It keeps its link for when it is published again." ,
+	description="Back to a draft only you can see, or, for a scheduled post, it does not go up. It keeps its link for when it is published again. A date it changes or is deleted on still counts." ,
 	mcp="unpublish_post" ,
 )
 def unpublish_post( request: Request , body: PostPath ) -> Post:
@@ -211,7 +276,7 @@ def unpublish_post( request: Request , body: PostPath ) -> Post:
 	description="Puts the working copy back to what readers see." ,
 	mcp="revert_post" , destructive=True ,
 )
-def revert_post( request: Request , body: PublishPost ) -> Post:
+def revert_post( request: Request , body: RevertPost ) -> Post:
 	try:
 		post = models.revert( get_store( request ) , _me( request ) , body.post_id , body.revision )
 	except models.StaleError as error:
@@ -233,6 +298,33 @@ class SetVisibility( PostPath ):
 def set_visibility( request: Request , body: SetVisibility ) -> Post:
 	post = models.set_visibility( get_store( request ) , _me( request ) , body.post_id , body.visibility )
 	audit( request , KIND_ADMIN , "post visibility changed" , { "post_id": post.id , "visibility": post.visibility } )
+	return _full( request , post )
+
+
+Seconds = Annotated[ int , Meta( ge=60 , le=int( models.TIMING_MAX.total_seconds() ) , extra={ "error": "a duration is from one minute to ten years, in seconds" } ) ]
+
+
+class SetTiming( PostPath ):
+	change_to: Annotated[ Literal[ "" , "public" , "unlisted" , "private" ] , Meta( description="Who can read it from then on. Empty for no change." ) ] = ""
+	change_at: Annotated[ str | None , Meta( description="When: an RFC 3339 time with its offset. This or change_after." , extra_json_schema={ "format": "date-time" } ) ] = None
+	change_after: Annotated[ Seconds | None , Meta( description="Seconds after the post goes up, or from now when it is up." ) ] = None
+	delete_at: Annotated[ str | None , Meta( description="When it deletes itself: an RFC 3339 time with its offset. This or delete_after." , extra_json_schema={ "format": "date-time" } ) ] = None
+	delete_after: Annotated[ Seconds | None , Meta( description="Seconds after the post goes up, or from now when it is up." ) ] = None
+
+
+@route(
+	"POST /api/posts/{post_id}/timing" , summary="Change or delete a post later" ,
+	tag="Posts" , errors=( 409 , ) ,
+	description="Set when who can read it changes, and when it deletes itself. This replaces both: what is left out is cleared. "
+	"A deletion is like one by hand, for good after ten minutes. To put a post up on a date, publish it with opens_at." ,
+	mcp="set_post_timing" , destructive=True ,
+)
+def set_timing( request: Request , body: SetTiming ) -> Post:
+	post = models.set_timing(
+		get_store( request ) , _me( request ) , body.post_id , body.change_to , _time( body.change_at , "change_at" ) , body.change_after ,
+		_time( body.delete_at , "delete_at" ) , body.delete_after ,
+	)
+	audit( request , KIND_ADMIN , "post timing changed" , { "post_id": post.id , "change_to": post.change_to , "change_at": to_iso( post.change_due ) , "delete_at": to_iso( post.delete_due ) } )
 	return _full( request , post )
 
 

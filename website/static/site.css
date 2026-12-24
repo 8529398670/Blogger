@@ -72,6 +72,14 @@ article + .turn:not(.card + .turn) { border-top: 1px solid var(--line); padding-
 .turn small { display: block; color: var(--quiet); }
 .empty, .message { color: var(--quiet); padding-block: 3rem; }
 .message h1 { color: var(--ink); margin: 0; }
+.signed { margin-top: 2rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: 4px; font-family: var(--ui); font-size: .875rem; color: var(--quiet); }
+.signed summary { cursor: pointer; }
+.signed p { margin: .75rem 0; }
+.signed .mark { color: var(--ink); }
+.signed pre { overflow-x: auto; background: var(--fill); padding: .6rem .9rem; border-radius: 4px; margin: .75rem 0; }
+.signed button { font: inherit; color: var(--ink); background: var(--fill); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .75rem; cursor: pointer; }
+.signed .good { color: var(--ink); font-weight: 600; }
+.signed .bad { color: #c0392b; font-weight: 600; }
 /* The Markdown, until site.js has drawn it. */
 .raw, .plain { white-space: pre-wrap; }
 .js .raw { visibility: hidden; }

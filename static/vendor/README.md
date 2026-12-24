@@ -39,6 +39,7 @@ Commit what lands here. It is part of the app, not a build artifact.
 | `marked/marked.min.js` | marked 15.0.12 (MIT): Markdown to HTML for the /docs pages |
 | `dompurify/purify.min.js` | DOMPurify 3.2.6: sanitises that HTML before it touches the page |
 | `katex/katex.min.js`, `katex/katex.min.css`, `katex/fonts/`, `katex/contrib/mhchem.min.js` | KaTeX 0.16.22 (MIT) with its mhchem extension: formulas and chemistry in posts, here and on the public site |
+| `openpgp/openpgp.min.js` | OpenPGP.js 6.3.3 (LGPL-3.0-or-later): makes signing keys and signs posts here, checks signatures on the public site. Loaded only when needed |
 
 The icon stylesheet loads its font from `fonts/` next to it, so keep that
 layout. To upgrade, delete these files and fetch the new version:
@@ -52,4 +53,5 @@ misc/vendor.sh https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.1/fon
 misc/vendor.sh https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js qrcode.js
 misc/vendor.sh https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js marked/marked.min.js
 misc/vendor.sh https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js dompurify/purify.min.js
+misc/vendor.sh https://cdn.jsdelivr.net/npm/openpgp@6.3.3/dist/openpgp.min.js openpgp/openpgp.min.js
 ```

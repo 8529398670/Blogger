@@ -37,7 +37,7 @@ from app.core import brand , instances
 from app.core.config import Config
 from app.core.config_live import Holder
 from app.core.db import Store
-from app.models import blogs , files , images , post_text , posts , to_iso
+from app.models import blogs , files , images , post_text , posts , to_iso , utc_now
 
 PAGE_SIZE = 10
 FEED_SIZE = 30
@@ -48,6 +48,10 @@ INDEX_SECONDS = 5.0
 
 class Missing( Exception ):
 	"""Not there, or not for readers. The answer does not say which."""
+
+
+def _updated( post: posts.Post ) -> str:
+	return max( post.live.updated_at , to_iso( post.published_at ) or "" )  # type: ignore[union-attr]
 
 
 def _card( store: Store , shelf: posts.Shelf , post: posts.Post ) -> dict[ str , Any ]:
@@ -70,7 +74,8 @@ def _card( store: Store , shelf: posts.Shelf , post: posts.Post ) -> dict[ str ,
 		"lead": post_text.lead( live.body ) ,
 		"image": image ,
 		"published_at": to_iso( post.published_at ) ,
-		"updated_at": live.updated_at ,
+		# A post that waited for its date was written before it went up.
+		"updated_at": _updated( post ) ,
 	}
 
 
@@ -109,7 +114,8 @@ class Shop:
 	def index( self , scope: str , store: Store ) -> posts.PublicIndex:
 		with self._lock:
 			key = ( scope , blogs.generation() )
-			if self._key != key or time.monotonic() - self._made > INDEX_SECONDS:
+			until = self._index.good_until
+			if self._key != key or ( until is not None and until <= utc_now() ) or time.monotonic() - self._made > INDEX_SECONDS:
 				self._index = posts.public_index( store )
 				self._key , self._made = key , time.monotonic()
 			return self._index
@@ -193,8 +199,34 @@ class Shop:
 			return {
 				"blog": _blog( shelf ) ,
 				"post": { **_card( store , shelf , post ) , "body": post.live.body , "listed": post.listed } ,  # type: ignore[union-attr]
+				"signed": self.signed( index , post ) ,
 				"around": self.around( shelf , post ) ,
 			}
+
+		return self.reading( answer )
+
+	@staticmethod
+	def signed( index: posts.PublicIndex , post: posts.Post ) -> dict[ str , str ] | None:
+		"""A post's signature, what it is of, and the key it is by."""
+		live = post.live
+		key = index.keys.get( live.signed_by , "" ) if live is not None and live.signature else ""
+		if live is None or not key:
+			return None
+		return { "fingerprint": live.signed_by , "signature": live.signature , "public_key": key , "text": post_text.signed_text( live.title , live.tags , live.body ) }
+
+	def key( self , name: str , fingerprint: str ) -> dict[ str , Any ]:
+		"""The public key a blog signs with now, or the one asked for, if a
+		post readers may open is signed with it."""
+		def answer( _store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
+			if name in index.moved:
+				return { "moved": { "blog": index.moved[ name ] } }
+			shelf = self.shelf( index , name )
+			current = index.current_key.get( name , "" )
+			wanted = fingerprint or current
+			used = { post.live.signed_by for post in shelf.by_link.values() }  # type: ignore[union-attr]
+			if not wanted or wanted not in { current , *used } or wanted not in index.keys:
+				raise Missing()
+			return { "fingerprint": wanted , "public_key": index.keys[ wanted ] }
 
 		return self.reading( answer )
 
@@ -217,7 +249,7 @@ class Shop:
 		def answer( _store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
 			return {
 				"blogs": [ shelf.blog.name for shelf in index.shelves.values() if shelf.listed ] ,
-				"posts": [ { "blog": shelf.blog.name , "link": post.link , "updated_at": post.live.updated_at } for shelf , post in index.listed ] ,  # type: ignore[union-attr]
+				"posts": [ { "blog": shelf.blog.name , "link": post.link , "updated_at": _updated( post ) } for shelf , post in index.listed ] ,
 			}
 
 		try:
@@ -285,6 +317,9 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 	async def post( request: Request ) -> Response:
 		return await answer( shop.post , request.path_params[ "name" ] , request.path_params[ "link" ] )
 
+	async def key( request: Request ) -> Response:
+		return await answer( shop.key , request.path_params[ "name" ] , request.query_params.get( "fingerprint" , "" ).upper() )
+
 	async def sitemap( _request: Request ) -> Response:
 		return await answer( shop.sitemap )
 
@@ -304,6 +339,7 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 			Route( "/sitemap" , sitemap ) ,
 			Route( "/blogs/{name}" , blog ) ,
 			Route( "/blogs/{name}/{link}" , post ) ,
+			Route( "/keys/{name}" , key ) ,
 			Route( "/pictures/{file_id}" , picture ) ,
 		] ,
 		exception_handlers={ Missing: missing , 404: missing } ,

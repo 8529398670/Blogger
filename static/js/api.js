@@ -315,8 +315,14 @@ const Api = {
 	savePost( id , values )      { return this.postAction( id , "save" , values ); },
 	deletePost( id )             { return this.postAction( id , "delete" ); },
 	restorePost( id )            { return this.postAction( id , "restore" ); },
-	// publish, unpublish, revert, visibility or link.
+	signingText( id )            { return this.request( "/api/posts/" + encodeURIComponent( id ) + "/signing-text" ); },
+	// publish, unpublish, revert, visibility, timing or link.
 	postAction( id , action , body ) { return this.post( "/api/posts/" + encodeURIComponent( id ) + "/" + action , body ); },
+	pgpKey()                     { return this.request( "/api/pgp-key" ); },
+	pgpPrivateKey()              { return this.request( "/api/pgp-key/private" ); },
+	setPgpKey( values )          { return this.post( "/api/pgp-key" , values ); },
+	deletePgpKey()               { return this.post( "/api/pgp-key/delete" ); },
+	restorePgpKey()              { return this.post( "/api/pgp-key/restore" ); },
 	blog()                       { return this.request( "/api/blog" ); },
 	saveBlog( values )           { return this.post( "/api/blog" , values ); },
 	createFile( name , size , type ) { return this.post( "/api/files" , { name: name , size: size , type: type } ); },

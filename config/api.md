@@ -60,6 +60,8 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/posts/{post_id}/restore`](#post-apipostspost_idrestore) | Restore a deleted post | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/revert`](#post-apipostspost_idrevert) | Drop unpublished edits | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/save`](#post-apipostspost_idsave) | Save a post's working copy | browser session or API key, anyone signed in |
+| GET | [`/api/posts/{post_id}/signing-text`](#get-apipostspost_idsigning-text) | What a post's signature is of | browser session or API key, anyone signed in |
+| POST | [`/api/posts/{post_id}/timing`](#post-apipostspost_idtiming) | Change or delete a post later | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/unpublish`](#post-apipostspost_idunpublish) | Take a post down | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/visibility`](#post-apipostspost_idvisibility) | Choose who may read a post | browser session or API key, anyone signed in |
 | GET | [`/media/{file_id}`](#get-mediafile_id) | One of your pictures | browser session or API key, anyone signed in |
@@ -134,7 +136,7 @@ Your posts, drafts included, without their text. next is the offset of the follo
 | `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
 | `q` | query | string | no |  | Keep posts whose title, text or tags contain this, in any case. |
 | `visibility` | query | string | no | one of `public`, `unlisted`, `private` | Keep only these. |
-| `state` | query | string | no | one of `draft`, `published` | Keep only drafts, or only what is published. |
+| `state` | query | string | no | one of `draft`, `published`, `scheduled` | Keep only drafts, only what is up, or only what waits for its date. |
 | `sort` | query | string | no | one of `title`, `updated_at`, `published_at` | Field to sort the whole list by. Default: last changed first. |
 | `dir` | query | string | no | one of `asc`, `desc` | Default asc. |
 
@@ -164,6 +166,7 @@ Makes a draft, which only you can see until it is published. visibility is who m
 |---|---|---|---|---|
 | `body` | string | no | at most 200000 characters | Markdown. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `sign` | boolean | no | default `true` | Whether you want the editor to sign it when you publish. |
 | `tags` | array of string | no |  |  |
 | `title` | string | no | at most 200 characters |  |
 | `visibility` | string | no | one of `public`, `unlisted`, `private`; default `public` |  |
@@ -257,7 +260,7 @@ The last part of the post's address. A public post's old link redirects to the n
 
 Publish a post, or its latest edits
 
-Makes the working copy what readers get. A private post is still only yours to read.
+Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read.
 
 |  |  |
 |---|---|
@@ -276,7 +279,11 @@ Makes the working copy what readers get. A private post is still only yours to r
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `fingerprint` | string | no | at most 64 characters | Of the key that signed: it has to be your signing key. |
+| `now` | boolean | no |  | Put a waiting post up at once. |
+| `opens_at` | string or null | no |  | When readers get it: an RFC 3339 time with its offset. Left out, a post already waiting keeps its date, and any other goes up now. |
 | `revision` | integer or null | no |  | The revision you read. Answers 409, with the current one, if the post changed since. |
+| `signature` | string | no | at most 20000 characters | An armored, detached PGP signature of the post's signing text. Needs revision and fingerprint. Without one the post is unsigned. It is not checked here: readers check it. |
 
 **Reply 200**: Success
 
@@ -364,8 +371,67 @@ Replaces the title, text and tags. Readers of a published post see none of it un
 | `body` | string | yes | at most 200000 characters | Markdown. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `revision` | integer | yes |  | The revision you read. Answers 409, with the current one, if the post changed since. |
+| `sign` | boolean or null | no |  | Whether the editor signs it when you publish. Left out, it stays as it is. |
 | `tags` | array of string | yes |  | All of them: this replaces the list. |
 | `title` | string | yes | at most 200 characters |  |
+
+**Reply 200**: Success
+
+[`Post`](#post).
+
+### GET /api/posts/{post_id}/signing-text
+
+What a post's signature is of
+
+The title, tags and text of the working copy as they are signed. Sign it with your PGP key (gpg --armor --detach-sign) and send that to publish. Pictures are covered by their address alone, not by what they show.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_post_signing_text`](mcp.md#get_post_signing_text) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `post_id` | path | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `revision` | integer | yes |  | Send it with the signature when publishing. |
+| `text` | string | yes |  | What to sign, as UTF-8, exactly: a detached signature of these bytes. |
+
+### POST /api/posts/{post_id}/timing
+
+Change or delete a post later
+
+Set when who can read it changes, and when it deletes itself. This replaces both: what is left out is cleared. A deletion is like one by hand, for good after ten minutes. To put a post up on a date, publish it with opens_at.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_post_timing`](mcp.md#set_post_timing) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `post_id` | path | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `change_after` | integer or null | no | 60 to 316224000 | Seconds after the post goes up, or from now when it is up. |
+| `change_at` | string or null | no |  | When: an RFC 3339 time with its offset. This or change_after. |
+| `change_to` | string | no | one of ``, `public`, `unlisted`, `private` | Who can read it from then on. Empty for no change. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `delete_after` | integer or null | no | 60 to 316224000 | Seconds after the post goes up, or from now when it is up. |
+| `delete_at` | string or null | no |  | When it deletes itself: an RFC 3339 time with its offset. This or delete_after. |
 
 **Reply 200**: Success
 
@@ -375,7 +441,7 @@ Replaces the title, text and tags. Readers of a published post see none of it un
 
 Take a post down
 
-Back to a draft only you can see. It keeps its link for when it is published again.
+Back to a draft only you can see, or, for a scheduled post, it does not go up. It keeps its link for when it is published again. A date it changes or is deleted on still counts.
 
 |  |  |
 |---|---|
@@ -456,6 +522,11 @@ Text, as `image/*`.
 |---|---|---|---|
 | GET | [`/api/blog`](#get-apiblog) | Your blog | browser session or API key, anyone signed in |
 | POST | [`/api/blog`](#post-apiblog) | Change your blog | browser session or API key, anyone signed in |
+| GET | [`/api/pgp-key`](#get-apipgp-key) | Your signing key | browser session or API key, anyone signed in |
+| POST | [`/api/pgp-key`](#post-apipgp-key) | Set your signing key | browser session only, anyone signed in |
+| POST | [`/api/pgp-key/delete`](#post-apipgp-keydelete) | Remove your signing key | browser session only, anyone signed in |
+| GET | [`/api/pgp-key/private`](#get-apipgp-keyprivate) | Your locked private key | browser session only, anyone signed in |
+| POST | [`/api/pgp-key/restore`](#post-apipgp-keyrestore) | Restore your signing key | browser session only, anyone signed in |
 
 ### GET /api/blog
 
@@ -509,6 +580,121 @@ Set your blog's name, title or description. What is left out stays as it is.
 | `site_url` | string | yes |  | The public site's own address (website.public_url). |
 | `title` | string | yes |  |  |
 | `url` | string | yes |  | Where readers find it. |
+
+### GET /api/pgp-key
+
+Your signing key
+
+The public half of the PGP key your posts are signed with.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_pgp_key`](mcp.md#get_pgp_key) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) or null | yes |  |  |
+| `fingerprint` | string | yes |  | Empty when you have no key. |
+| `has_private` | boolean | yes |  | Whether the locked private half is kept here, so the editor can sign. |
+| `public_key` | string | yes |  | Armored. Readers can download it. |
+
+### POST /api/pgp-key
+
+Set your signing key
+
+Answers 409 while you have one: remove that first. Posts signed with an earlier key can still be checked.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `private_key` | string | no | at most 100000 characters | Armored, and locked with a passphrase: one without is refused. Leave it out to sign with gpg yourself. |
+| `public_key` | string | yes | at most 100000 characters | Armored. The name and address in it are public. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) or null | yes |  |  |
+| `fingerprint` | string | yes |  | Empty when you have no key. |
+| `has_private` | boolean | yes |  | Whether the locked private half is kept here, so the editor can sign. |
+| `public_key` | string | yes |  | Armored. Readers can download it. |
+
+### POST /api/pgp-key/delete
+
+Remove your signing key
+
+It can be restored for ten minutes; after that the private half is gone. Its public half stays with the posts it signed.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/pgp-key/private
+
+Your locked private key
+
+What the editor unlocks in your browser to sign a post.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 401, 403, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `private_key` | string | yes |  | Armored, and locked with a passphrase this server never sees. |
+
+### POST /api/pgp-key/restore
+
+Restore your signing key
+
+Bring back a key you removed in the last ten minutes.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) or null | yes |  |  |
+| `fingerprint` | string | yes |  | Empty when you have no key. |
+| `has_private` | boolean | yes |  | Whether the locked private half is kept here, so the editor can sign. |
+| `public_key` | string | yes |  | Armored. Readers can download it. |
 
 ## Account
 
@@ -5587,15 +5773,24 @@ One of these:
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `body` | string | yes |  | The working copy, as Markdown. Formulas are $...$ or $$...$$, chemistry \ce{...}. |
+| `change_after` | integer or null | yes |  | Seconds after it goes up, for a post that is not up yet. |
+| `change_at` | string (date-time) or null | yes |  |  |
+| `change_to` | string | yes | one of ``, `public`, `unlisted`, `private` | Who can read it after change_at. Empty when that does not change. |
 | `changed` | boolean | yes |  | Published, with edits readers do not see until it is published again. |
 | `created_at` | string (date-time) | yes |  |  |
+| `delete_after` | integer or null | yes |  | Seconds after it goes up, for a post that is not up yet. |
+| `delete_at` | string (date-time) or null | yes |  | When it deletes itself. |
 | `excerpt` | string | yes |  | The start of the working copy, as plain text. |
 | `id` | string | yes |  |  |
 | `link` | string | yes |  | The last part of its address. Empty until it has one; a private post has none. |
 | `link_chosen` | boolean | yes |  | Whether you set the link yourself. |
-| `published` | boolean | yes |  | False for a draft, and for a post taken down. |
+| `opens_at` | string (date-time) or null | yes |  | When readers get it. null when it did not wait. |
+| `published` | boolean | yes |  | False for a draft, and for a post taken down. True for one waiting for its date (scheduled). |
 | `published_at` | string (date-time) or null | yes |  |  |
 | `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
+| `scheduled` | boolean | yes |  | Published, and waiting for opens_at. |
+| `sign` | boolean | yes |  | Whether you want the editor to sign it when you publish. |
+| `signed` | boolean | yes |  | Whether what readers get has a signature. |
 | `tags` | array of string | yes |  |  |
 | `title` | string | yes |  |  |
 | `updated_at` | string (date-time) | yes |  |  |
@@ -5606,15 +5801,24 @@ One of these:
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `change_after` | integer or null | yes |  | Seconds after it goes up, for a post that is not up yet. |
+| `change_at` | string (date-time) or null | yes |  |  |
+| `change_to` | string | yes | one of ``, `public`, `unlisted`, `private` | Who can read it after change_at. Empty when that does not change. |
 | `changed` | boolean | yes |  | Published, with edits readers do not see until it is published again. |
 | `created_at` | string (date-time) | yes |  |  |
+| `delete_after` | integer or null | yes |  | Seconds after it goes up, for a post that is not up yet. |
+| `delete_at` | string (date-time) or null | yes |  | When it deletes itself. |
 | `excerpt` | string | yes |  | The start of the working copy, as plain text. |
 | `id` | string | yes |  |  |
 | `link` | string | yes |  | The last part of its address. Empty until it has one; a private post has none. |
 | `link_chosen` | boolean | yes |  | Whether you set the link yourself. |
-| `published` | boolean | yes |  | False for a draft, and for a post taken down. |
+| `opens_at` | string (date-time) or null | yes |  | When readers get it. null when it did not wait. |
+| `published` | boolean | yes |  | False for a draft, and for a post taken down. True for one waiting for its date (scheduled). |
 | `published_at` | string (date-time) or null | yes |  |  |
 | `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
+| `scheduled` | boolean | yes |  | Published, and waiting for opens_at. |
+| `sign` | boolean | yes |  | Whether you want the editor to sign it when you publish. |
+| `signed` | boolean | yes |  | Whether what readers get has a signature. |
 | `tags` | array of string | yes |  |  |
 | `title` | string | yes |  |  |
 | `updated_at` | string (date-time) | yes |  |  |

@@ -65,6 +65,9 @@ BUCKET_MIRROR_LINKS = "mirror_links"
 # app/models/blogs.py and app/models/posts.py.
 BUCKET_BLOGS = "blogs"
 BUCKET_POSTS = "posts"
+# The PGP key an account signs with, by the account's id. See
+# app/models/pgp_keys.py.
+BUCKET_PGP_KEYS = "pgp_keys"
 # The instance registry. Only control.db writes it; it exists, empty, in every
 # database so all of them have one shape. See app/core/instances.py.
 BUCKET_INSTANCES = "instances"
@@ -87,6 +90,7 @@ BUCKETS = (
 	BUCKET_MIRROR_LINKS ,
 	BUCKET_BLOGS ,
 	BUCKET_POSTS ,
+	BUCKET_PGP_KEYS ,
 	BUCKET_INSTANCES ,
 	BUCKET_META ,
 )

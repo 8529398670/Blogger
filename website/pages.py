@@ -148,6 +148,27 @@ class Pages:
 			path=path , description=blog[ "description" ] , listed=found[ "page" ] == 1 and bool( found[ "posts" ] ) , feed=f"{home}/feed.xml" ,
 		)
 
+	def signature( self , post: dict[ str , Any ] , signed: dict[ str , str ] | None ) -> str:
+		"""That a post is signed, by which key, and how to check it: here
+		(static/site.js), or with gpg and the three files."""
+		if signed is None:
+			return ""
+		mark = signed[ "fingerprint" ]
+		spaced = " ".join( mark[ at:at + 4 ] for at in range( 0 , len( mark ) , 4 ) )
+		path , name = post_path( post ) , post[ "link" ]
+		key = f"{blog_path( post[ 'blog' ] )}/key.asc?fingerprint={mark}"
+		commands = f"gpg --import {mark}.asc\ngpg --verify {name}.asc {name}.txt"
+		words = "".join( f' data-{each}="{self.w( "signed_" + each )}"' for each in ( "checking" , "good" , "bad" , "failed" ) )
+		return (
+			f'<details class="signed"><summary>{self.w( "signed" )}</summary>'
+			f'<p>{self.w( "signed_by" )} <code class="mark">{e( spaced )}</code></p><p>{self.w( "signed_help" )}</p>'
+			f'<p><button type="button" id="check" hidden data-text="{e( path )}.txt" data-signature="{e( path )}.asc" data-key="{e( key )}" data-fingerprint="{e( mark )}"'
+			f' data-script="/static/vendor/openpgp.min.js?v={self.build}"{words}>{self.w( "signed_check" )}</button> <span id="checked" role="status"></span></p>'
+			f'<p>{self.w( "signed_gpg" )} <a href="{e( path )}.txt" download="{e( name )}.txt">{self.w( "signed_text" )}</a>, '
+			f'<a href="{e( path )}.asc" download>{self.w( "signed_signature" )}</a>, <a href="{e( key )}" download>{self.w( "signed_key" )}</a></p>'
+			f"<pre><code>{e( commands )}</code></pre></details>"
+		)
+
 	def post( self , found: dict[ str , Any ] ) -> str:
 		site , blog , post = found[ "site" ] , found[ "blog" ] , found[ "post" ]
 		home = blog_path( blog[ "name" ] )
@@ -164,7 +185,7 @@ class Pages:
 		main = (
 			f'<article><header class="post-head"><p class="meta"><a href="{e( home )}">{e( title )}</a></p><h1>{self.heading( post )}</h1>'
 			f'<p class="meta">{e( post[ "author" ] )} · {self.when( post[ "published_at" ] )}{updated}</p>{note}</header>'
-			f'<div class="post raw" data-markdown>{e( post[ "body" ] )}</div>{self.tags( post[ "blog" ] , post[ "tags" ] )}</article>'
+			f'<div class="post raw" data-markdown>{e( post[ "body" ] )}</div>{self.tags( post[ "blog" ] , post[ "tags" ] )}{self.signature( post , found[ "signed" ] )}</article>'
 			+ ( f'<nav class="turn" aria-label="{self.w( "more_posts" )}">{turn}</nav>' if turn else "" )
 		)
 		dates = f'<meta property="article:published_time" content="{e( post[ "published_at" ] )}"><meta name="author" content="{e( post[ "author" ] )}">'
