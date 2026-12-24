@@ -72,10 +72,9 @@ app:
   # set #rrggbb to choose. [live]
   accent: ""
 
-  # The letters on the app's icon. Empty takes them from app.name: the first
-  # letters of its first two words ("TodoBoard" and "Todo board" are TB).
-  # One to three letters A-Z or digits. To use a logo instead, put a square
-  # static/icon.png (512px or larger) in place. [live]
+  # Letters for the app's icon, one to three of A-Z or digits. Empty shows a
+  # pen nib. To use a logo on this machine only, put a square icon.png (512px
+  # or larger) in the data directory. [live]
   initials: ""
 
   # How the app looks: style1 or style2. [live]

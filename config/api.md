@@ -10,6 +10,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Errors](#errors)
 - [Posts](#posts)
 - [Blog](#blog)
+- [Stats](#stats)
 - [Account](#account)
 - [Sign-in](#sign-in)
 - [API keys](#api-keys)
@@ -63,6 +64,7 @@ An error reply is a JSON object whose `error` says what went wrong.
 | GET | [`/api/posts/{post_id}/signing-text`](#get-apipostspost_idsigning-text) | What a post's signature is of | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/timing`](#post-apipostspost_idtiming) | Change or delete a post later | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/unpublish`](#post-apipostspost_idunpublish) | Take a post down | browser session or API key, anyone signed in |
+| POST | [`/api/posts/{post_id}/views`](#post-apipostspost_idviews) | Show or hide a post's view count | browser session or API key, anyone signed in |
 | POST | [`/api/posts/{post_id}/visibility`](#post-apipostspost_idvisibility) | Choose who may read a post | browser session or API key, anyone signed in |
 | GET | [`/media/{file_id}`](#get-mediafile_id) | One of your pictures | browser session or API key, anyone signed in |
 
@@ -137,7 +139,7 @@ Your posts, drafts included, without their text. next is the offset of the follo
 | `q` | query | string | no |  | Keep posts whose title, text or tags contain this, in any case. |
 | `visibility` | query | string | no | one of `public`, `unlisted`, `private` | Keep only these. |
 | `state` | query | string | no | one of `draft`, `published`, `scheduled` | Keep only drafts, only what is up, or only what waits for its date. |
-| `sort` | query | string | no | one of `title`, `updated_at`, `published_at` | Field to sort the whole list by. Default: last changed first. |
+| `sort` | query | string | no | one of `title`, `updated_at`, `published_at`, `views` | Field to sort the whole list by. Default: last changed first. |
 | `dir` | query | string | no | one of `asc`, `desc` | Default asc. |
 
 **Reply 200**: Success
@@ -465,6 +467,35 @@ Back to a draft only you can see, or, for a scheduled post, it does not go up. I
 
 [`Post`](#post).
 
+### POST /api/posts/{post_id}/views
+
+Show or hide a post's view count
+
+Whether readers see how often this post was viewed, whatever your blog says for the rest. It is counted either way.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_post_show_views`](mcp.md#set_post_show_views) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `post_id` | path | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `show_views` | string | yes | one of ``, `show`, `hide` | show, hide, or empty for as your blog says. |
+
+**Reply 200**: Success
+
+[`Post`](#post).
+
 ### POST /api/posts/{post_id}/visibility
 
 Choose who may read a post
@@ -532,7 +563,7 @@ Text, as `image/*`.
 
 Your blog
 
-Your blog's name, title, description and address. Every account has one blog.
+Your blog's name, title, description, address, and whether readers see view counts. Every account has one blog.
 
 |  |  |
 |---|---|
@@ -546,6 +577,7 @@ Your blog's name, title, description and address. Every account has one blog.
 |---|---|---|---|---|
 | `description` | string | yes |  |  |
 | `name` | string | yes |  | Its address on the public site: /<name>. |
+| `show_views` | boolean | yes |  | Whether readers see how often the blog and its posts were viewed. A post can say otherwise. |
 | `site_url` | string | yes |  | The public site's own address (website.public_url). |
 | `title` | string | yes |  |  |
 | `url` | string | yes |  | Where readers find it. |
@@ -554,7 +586,7 @@ Your blog's name, title, description and address. Every account has one blog.
 
 Change your blog
 
-Set your blog's name, title or description. What is left out stays as it is.
+Set your blog's name, title or description, or whether readers see view counts. What is left out stays as it is.
 
 |  |  |
 |---|---|
@@ -569,6 +601,7 @@ Set your blog's name, title or description. What is left out stays as it is.
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `description` | string or null | no | at most 500 characters |  |
 | `name` | string or null | no |  | 2-40 lowercase letters, digits and dashes. The old name redirects to the new one. |
+| `show_views` | boolean or null | no |  | Whether readers see how often the blog and its posts were viewed. |
 | `title` | string or null | no | at most 120 characters |  |
 
 **Reply 200**: Success
@@ -577,6 +610,7 @@ Set your blog's name, title or description. What is left out stays as it is.
 |---|---|---|---|---|
 | `description` | string | yes |  |  |
 | `name` | string | yes |  | Its address on the public site: /<name>. |
+| `show_views` | boolean | yes |  | Whether readers see how often the blog and its posts were viewed. A post can say otherwise. |
 | `site_url` | string | yes |  | The public site's own address (website.public_url). |
 | `title` | string | yes |  |  |
 | `url` | string | yes |  | Where readers find it. |
@@ -695,6 +729,95 @@ Bring back a key you removed in the last ten minutes.
 | `fingerprint` | string | yes |  | Empty when you have no key. |
 | `has_private` | boolean | yes |  | Whether the locked private half is kept here, so the editor can sign. |
 | `public_key` | string | yes |  | Armored. Readers can download it. |
+
+## Stats
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/stats`](#get-apistats) | How much your blog is read | browser session or API key, anyone signed in |
+| GET | [`/api/stats/posts/{post_id}`](#get-apistatspostspost_id) | How much one of your posts is read | browser session or API key, anyone signed in |
+| GET | [`/api/stats/site`](#get-apistatssite) | How much the whole site is read | browser session or API key, admins |
+
+### GET /api/stats
+
+How much your blog is read
+
+Views, different visitors and seconds of active reading, for your blog and each of its posts, over the last days. Counted on the public site, in browsers that run scripts.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_stats`](mcp.md#get_stats) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `days` | query | integer | no | 0 to 3660; default `30` | How many days back, today included. 0 for all of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `days` | array of [`ReadingDay`](#readingday) | yes |  | Oldest first, without gaps. |
+| `front` | [`Reading`](#reading) | yes |  | The blog's own page, its lists of posts. |
+| `posts` | array of [`ReadingPost`](#readingpost) | yes |  | Every post that was read, most views first. A visitor who read two is in both, so these add up to more than total. |
+| `total` | [`Reading`](#reading) | yes |  |  |
+
+### GET /api/stats/posts/{post_id}
+
+How much one of your posts is read
+
+Views, different visitors and seconds of active reading of one post, over the last days.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_post_stats`](mcp.md#get_post_stats) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `post_id` | path | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+| `days` | query | integer | no | 0 to 3660; default `30` | How many days back, today included. 0 for all of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `days` | array of [`ReadingDay`](#readingday) | yes |  | Oldest first, without gaps. |
+| `id` | string | yes |  |  |
+| `title` | string | yes |  |  |
+| `total` | [`Reading`](#reading) | yes |  |  |
+
+### GET /api/stats/site
+
+How much the whole site is read
+
+Views, different visitors and seconds of active reading over the last days, for every blog here and the home page. Posts are not named: they are their authors' to see.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`get_site_stats`](mcp.md#get_site_stats) |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `days` | query | integer | no | 0 to 3660; default `30` | How many days back, today included. 0 for all of them. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `blogs` | array of [`ReadingBlog`](#readingblog) | yes |  | Every blog that was read, and the home page, most views first. |
+| `days` | array of [`ReadingDay`](#readingday) | yes |  | Oldest first, without gaps. |
+| `total` | [`Reading`](#reading) | yes |  |  |
 
 ## Account
 
@@ -5789,12 +5912,14 @@ One of these:
 | `published_at` | string (date-time) or null | yes |  |  |
 | `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
 | `scheduled` | boolean | yes |  | Published, and waiting for opens_at. |
+| `show_views` | string | yes | one of ``, `show`, `hide` | Whether readers see that number. Empty is as your blog says. |
 | `sign` | boolean | yes |  | Whether you want the editor to sign it when you publish. |
 | `signed` | boolean | yes |  | Whether what readers get has a signature. |
 | `tags` | array of string | yes |  |  |
 | `title` | string | yes |  |  |
 | `updated_at` | string (date-time) | yes |  |  |
 | `url` | string | yes |  | Where readers open it. Empty while nobody but you can. |
+| `views` | integer | yes |  | How often it was opened on the public site, ever. More in GET /api/stats. |
 | `visibility` | string | yes | one of `public`, `unlisted`, `private` |  |
 
 ### PostRow
@@ -5817,12 +5942,14 @@ One of these:
 | `published_at` | string (date-time) or null | yes |  |  |
 | `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
 | `scheduled` | boolean | yes |  | Published, and waiting for opens_at. |
+| `show_views` | string | yes | one of ``, `show`, `hide` | Whether readers see that number. Empty is as your blog says. |
 | `sign` | boolean | yes |  | Whether you want the editor to sign it when you publish. |
 | `signed` | boolean | yes |  | Whether what readers get has a signature. |
 | `tags` | array of string | yes |  |  |
 | `title` | string | yes |  |  |
 | `updated_at` | string (date-time) | yes |  |  |
 | `url` | string | yes |  | Where readers open it. Empty while nobody but you can. |
+| `views` | integer | yes |  | How often it was opened on the public site, ever. More in GET /api/stats. |
 | `visibility` | string | yes | one of `public`, `unlisted`, `private` |  |
 
 ### PruneResult
@@ -5833,6 +5960,43 @@ One of these:
 | `bytes_before` | integer | yes |  |  |
 | `compressed` | integer | yes |  |  |
 | `deleted` | integer | yes |  |  |
+
+### Reading
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `seconds` | integer | yes |  | Active reading, all visitors together: the page was visible, and touched in the last minute. |
+| `views` | integer | yes |  | Pages opened. Coming back within 30 minutes is the same view. |
+| `visitors` | integer | yes |  | Different browsers. Someone who comes back is one; someone on two devices is two. |
+
+### ReadingBlog
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  | Empty for the site's home page. |
+| `seconds` | integer | yes |  | Active reading, all visitors together: the page was visible, and touched in the last minute. |
+| `title` | string | yes |  |  |
+| `views` | integer | yes |  | Pages opened. Coming back within 30 minutes is the same view. |
+| `visitors` | integer | yes |  | Different browsers. Someone who comes back is one; someone on two devices is two. |
+
+### ReadingDay
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `day` | string | yes |  | YYYY-MM-DD, in UTC. |
+| `seconds` | integer | yes |  | Active reading, all visitors together: the page was visible, and touched in the last minute. |
+| `views` | integer | yes |  | Pages opened. Coming back within 30 minutes is the same view. |
+| `visitors` | integer | yes |  | Different browsers. Someone who comes back is one; someone on two devices is two. |
+
+### ReadingPost
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  |  |
+| `seconds` | integer | yes |  | Active reading, all visitors together: the page was visible, and touched in the last minute. |
+| `title` | string | yes |  |  |
+| `views` | integer | yes |  | Pages opened. Coming back within 30 minutes is the same view. |
+| `visitors` | integer | yes |  | Different browsers. Someone who comes back is one; someone on two devices is two. |
 
 ### Revoked
 

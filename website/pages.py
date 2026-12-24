@@ -49,10 +49,11 @@ class Pages:
 
 	def page(
 		self , site: dict[ str , Any ] , title: str , main: str , * ,
-		path: str = "" , description: str = "" , listed: bool = True , kind: str = "website" , image: str = "" , feed: str = "/feed.xml" , extra: str = "" ,
+		path: str = "" , description: str = "" , listed: bool = True , kind: str = "website" , image: str = "" , feed: str = "/feed.xml" , extra: str = "" , reads: tuple[ str , str ] | None = None ,
 	) -> str:
 		"""path is the page's one address, for a page search engines may keep;
-		listed=False asks them not to."""
+		listed=False asks them not to. reads is the blog and link a visit counts
+		for (static/reads.js), both empty for the home page."""
 		name = site.get( "title" ) or ""
 		url = site.get( "url" ) or ""
 		full = f"{title} · {name}" if title and name and title != name else title or name
@@ -74,7 +75,9 @@ class Pages:
 		elif path and url:
 			head += [ f'<link rel="canonical" href="{e( url + path )}">' , f'<meta property="og:url" content="{e( url + path )}">' ]
 		head += [
+			'<link rel="icon" href="/favicon.ico" sizes="48x48">' ,
 			'<link rel="icon" type="image/svg+xml" href="/icon.svg">' ,
+			'<link rel="apple-touch-icon" href="/apple-touch-icon.png">' ,
 			f'<link rel="alternate" type="application/rss+xml" title="{e( name )}" href="{e( feed )}">' ,
 			extra ,
 			f'<link rel="stylesheet" href="/static/vendor/katex/katex.min.css?v={self.build}">' ,
@@ -82,16 +85,21 @@ class Pages:
 			f'<link rel="stylesheet" href="/static/site.css?v={self.build}">' ,
 			f'<script src="/static/theme.js?v={self.build}"></script>' ,
 		]
-		for script in ( "vendor/katex/katex.min.js" , "vendor/katex/contrib/mhchem.min.js" , "md.js" , "site.js" ):
+		for script in ( "vendor/katex/katex.min.js" , "vendor/katex/contrib/mhchem.min.js" , "md.js" , "site.js" , "reads.js" ):
 			head.append( f'<script defer src="/static/{script}?v={self.build}"></script>' )
+		body = "<body>" if reads is None else f'<body data-reads-blog="{e( reads[ 0 ] )}" data-reads-link="{e( reads[ 1 ] )}">'
 		return (
-			f'<!DOCTYPE html>\n<html lang="{self.w( "lang" )}" data-accent="{e( site.get( "accent" ) or "" )}">\n<head>\n' + "\n".join( filter( None , head ) ) + "\n</head>\n<body>\n"
+			f'<!DOCTYPE html>\n<html lang="{self.w( "lang" )}" data-accent="{e( site.get( "accent" ) or "" )}">\n<head>\n' + "\n".join( filter( None , head ) ) + f"\n</head>\n{body}\n"
 			f'<a class="skip" href="#main">{self.w( "skip" )}</a>\n'
 			f'<header class="top"><a class="site-name" href="/">{e( name )}</a><nav>'
 			f'<a href="{e( feed )}">{self.w( "rss" )}</a>'
 			f'<button type="button" id="theme" hidden data-light="{self.w( "light" )}" data-dark="{self.w( "dark" )}"></button></nav></header>\n'
 			f'<main id="main">{main}</main>\n</body>\n</html>\n'
 		)
+
+	def views( self , count: int | None ) -> str:
+		"""None when its author does not show it."""
+		return "" if count is None else self.w( "views_one" if count == 1 else "views" , count=f"{count:,}" )
 
 	@staticmethod
 	def when( stamp: str ) -> str:
@@ -131,7 +139,7 @@ class Pages:
 	def home( self , found: dict[ str , Any ] ) -> str:
 		site = found[ "site" ]
 		intro = f'<header class="intro"><h1>{e( site[ "title" ] )}</h1>' + ( f"<p>{e( site[ 'description' ] )}</p>" if site[ "description" ] else "" ) + "</header>"
-		return self.page( site , site[ "title" ] , intro + self.listing( found , True , "/" ) , path="/" , description=site[ "description" ] , listed=found[ "page" ] == 1 )
+		return self.page( site , site[ "title" ] , intro + self.listing( found , True , "/" ) , path="/" , description=site[ "description" ] , listed=found[ "page" ] == 1 , reads=( "" , "" ) )
 
 	def blog( self , found: dict[ str , Any ] ) -> str:
 		site , blog , tag = found[ "site" ] , found[ "blog" ] , found[ "tag" ]
@@ -142,10 +150,11 @@ class Pages:
 			intro = f'<header class="intro"><p class="meta"><a href="{e( home )}">{e( title )}</a></p><h1>{self.w( "tagged" , tag=tag )}</h1></header>'
 		else:
 			about = f"<p>{e( blog[ 'description' ] )}</p>" if blog[ "description" ] else ""
-			intro = f'<header class="intro"><h1>{e( title )}</h1>{about}{self.tags( blog[ "name" ] , [ each[ "name" ] for each in blog[ "tags" ][ :20 ] ] )}</header>'
+			seen = f'<p class="meta">{self.views( blog[ "views" ] )}</p>' if blog[ "views" ] is not None else ""
+			intro = f'<header class="intro"><h1>{e( title )}</h1>{about}{seen}{self.tags( blog[ "name" ] , [ each[ "name" ] for each in blog[ "tags" ][ :20 ] ] )}</header>'
 		return self.page(
 			site , f"{tag} · {title}" if tag else title , intro + self.listing( found , False , path ) ,
-			path=path , description=blog[ "description" ] , listed=found[ "page" ] == 1 and bool( found[ "posts" ] ) , feed=f"{home}/feed.xml" ,
+			path=path , description=blog[ "description" ] , listed=found[ "page" ] == 1 and bool( found[ "posts" ] ) , feed=f"{home}/feed.xml" , reads=( blog[ "name" ] , "" ) ,
 		)
 
 	def signature( self , post: dict[ str , Any ] , signed: dict[ str , str ] | None ) -> str:
@@ -176,6 +185,7 @@ class Pages:
 		updated = ""
 		if post[ "updated_at" ][ :10 ] > post[ "published_at" ][ :10 ]:
 			updated = f' · {self.w( "updated" )} {self.when( post[ "updated_at" ] )}'
+		seen = f' · {self.views( post[ "views" ] )}' if post[ "views" ] is not None else ""
 		note = "" if post[ "listed" ] else f'<p class="note">{self.w( "unlisted" )}</p>'
 		around , turn = found[ "around" ] , ""
 		if around[ "older" ]:
@@ -184,15 +194,26 @@ class Pages:
 			turn += f'<a class="next" rel="next" href="{e( home )}/{e( around[ "newer" ][ "link" ] )}"><small>{self.w( "newer" )}</small><span data-formulas>{e( around[ "newer" ][ "title" ] ) or self.w( "untitled" )}</span></a>'
 		main = (
 			f'<article><header class="post-head"><p class="meta"><a href="{e( home )}">{e( title )}</a></p><h1>{self.heading( post )}</h1>'
-			f'<p class="meta">{e( post[ "author" ] )} · {self.when( post[ "published_at" ] )}{updated}</p>{note}</header>'
+			f'<p class="meta">{e( post[ "author" ] )} · {self.when( post[ "published_at" ] )}{updated}{seen}</p>{note}</header>'
 			f'<div class="post raw" data-markdown>{e( post[ "body" ] )}</div>{self.tags( post[ "blog" ] , post[ "tags" ] )}{self.signature( post , found[ "signed" ] )}</article>'
 			+ ( f'<nav class="turn" aria-label="{self.w( "more_posts" )}">{turn}</nav>' if turn else "" )
 		)
 		dates = f'<meta property="article:published_time" content="{e( post[ "published_at" ] )}"><meta name="author" content="{e( post[ "author" ] )}">'
 		return self.page(
 			site , post[ "title" ] or self.words[ "untitled" ] , main ,
-			path=post_path( post ) , description=post[ "excerpt" ] , listed=post[ "listed" ] , kind="article" , image=post[ "image" ] , feed=f"{home}/feed.xml" , extra=dates ,
+			path=post_path( post ) , description=post[ "excerpt" ] , listed=post[ "listed" ] , kind="article" , image=post[ "image" ] , feed=f"{home}/feed.xml" , extra=dates , reads=( post[ "blog" ] , post[ "link" ] ) ,
 		)
+
+	def visits( self , site: dict[ str , Any ] ) -> str:
+		"""Where someone, the author above all, stops their own visits from
+		being counted. static/reads.js works the switch."""
+		words = "".join( f' data-{each}="{self.w( f"visits_{each}" )}"' for each in ( "on" , "off" ) )
+		button = "".join( f' data-{each}="{self.w( f"visits_{each}_button" )}"' for each in ( "on" , "off" ) )
+		main = (
+			f'<div class="message visits"><h1>{self.w( "visits_title" )}</h1><p>{self.w( "visits_help" )}</p>'
+			f'<p id="counted" role="status"{words}></p><p><button type="button" id="count-me" hidden{button}></button></p></div>'
+		)
+		return self.page( site , str( self.words[ "visits_title" ] ) , main , listed=False )
 
 	def message( self , site: dict[ str , Any ] , title: str , words: str , refresh: bool = False ) -> str:
 		main = f'<div class="message"><h1>{self.w( title )}</h1><p>{self.w( words )}</p><p><a href="/">{self.w( "go_home" )}</a></p></div>'

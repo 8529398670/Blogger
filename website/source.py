@@ -1,4 +1,5 @@
-"""Asks the editor for what readers may see, over its Unix socket."""
+"""Asks the editor for what readers may see, over its Unix socket, and tells it
+what was read."""
 from __future__ import annotations
 
 import http.client
@@ -36,14 +37,14 @@ class Source:
 	def __init__( self , path: str ) -> None:
 		self.path = path
 
-	def _open( self , *parts: str , **query: str ) -> tuple[ _Connection , http.client.HTTPResponse ]:
+	def _open( self , *parts: str , told: bytes | None = None , **query: str ) -> tuple[ _Connection , http.client.HTTPResponse ]:
 		target = "/" + "/".join( quote( part , safe="" ) for part in parts )
 		query = { name: value for name , value in query.items() if value }
 		if query:
 			target += "?" + urlencode( query )
 		connection = _Connection( self.path )
 		try:
-			connection.request( "GET" , target )
+			connection.request( "GET" if told is None else "POST" , target , body=told )
 			response = connection.getresponse()
 		except ( OSError , http.client.HTTPException ) as error:
 			connection.close()
@@ -67,8 +68,15 @@ class Source:
 	def ask( self , *parts: str , **query: str ) -> dict[ str , Any ]:
 		return json.loads( self._read( *parts , **query )[ 1 ] )
 
-	def icon( self ) -> bytes:
-		return self._read( "icon" )[ 1 ]
+	def tell( self , report: dict[ str , Any ] ) -> None:
+		"""One report from a reader's browser (static/reads.js)."""
+		connection , response = self._open( "reads" , told=json.dumps( report ).encode( "utf-8" ) )
+		connection.close()
+		response.close()
+
+	def icon( self , name: str ) -> tuple[ str , bytes ]:
+		"""Its type and its bytes."""
+		return self._read( "icons" , name )
 
 	def picture( self , file_id: str ) -> tuple[ str , str , Iterator[ bytes ] ]:
 		"""Its type, its length, and its bytes."""

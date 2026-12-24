@@ -60,6 +60,7 @@ const Write = {
 			this.post.sign = event.target.checked;
 			this.touched();
 		} );
+		Dom.get( "write-views" ).addEventListener( "change" , ( event ) => this.chooseViews( event.target.value ) );
 		Timing.init();
 		Dom.onPress( Dom.get( "write-revert" ) , () => this.revert() );
 		Dom.onPress( Dom.get( "write-delete" ) , () => this.remove() );
@@ -104,7 +105,7 @@ const Write = {
 			return;
 		}
 		const turn = this.turn = ( this.turn || 0 ) + 1;
-		let post = { id: "" , title: "" , body: "" , tags: [] , visibility: "public" , published: false , changed: false , link: "" , url: "" , revision: 0 , scheduled: false , opens_at: null , change_to: "" , change_at: null , change_after: null , delete_at: null , delete_after: null , sign: true , signed: false };
+		let post = { id: "" , title: "" , body: "" , tags: [] , visibility: "public" , published: false , changed: false , link: "" , url: "" , revision: 0 , scheduled: false , opens_at: null , change_to: "" , change_at: null , change_after: null , delete_at: null , delete_after: null , sign: true , signed: false , views: 0 , show_views: "" };
 		if ( id !== "" ) {
 			try {
 				post = await Api.getPost( id );
@@ -155,6 +156,9 @@ const Write = {
 		Dom.show( Dom.get( "write-schedule" ) , ( !rest.published || rest.scheduled ) && rest.visibility !== "private" );
 		Dom.text( Dom.get( "write-schedule" ) , I18n.get( rest.scheduled ? "write.reschedule" : "write.schedule" ) );
 		Dom.show( Dom.get( "write-now" ) , rest.scheduled );
+		Dom.show( Dom.get( "write-views-box" ) , rest.visibility !== "private" && rest.id !== "" );
+		Dom.get( "write-views" ).value = rest.show_views;
+		Dom.text( Dom.get( "write-views-help" ) , I18n.get( "write.views_so_far" ).replace( "{count}" , rest.views.toLocaleString() ) );
 		this.paintSign();
 		Timing.paint( rest );
 		this.watch( rest );
@@ -405,6 +409,17 @@ const Write = {
 			screen: null,
 			undo: () => this.setOn( id , "visibility" , { visibility: before } ),
 			redo: () => this.setOn( id , "visibility" , { visibility: next } ),
+		} );
+	},
+
+	async chooseViews( next ) {
+		const { id , show_views: before } = this.post;
+		if ( next === before || !await this.act( () => Api.postAction( id , "views" , { show_views: next } ) , "ui.saved" ) ) return;
+		Undo.record( {
+			label: I18n.get( "undo.show_views" ),
+			screen: null,
+			undo: () => this.setOn( id , "views" , { show_views: before } ),
+			redo: () => this.setOn( id , "views" , { show_views: next } ),
 		} );
 	},
 

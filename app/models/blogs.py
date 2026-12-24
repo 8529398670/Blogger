@@ -60,6 +60,9 @@ class Blog:
 	description: str = ""
 	old_names: list[ str ] = field( default_factory=list )
 	created_at: str = ""
+	# Whether readers see how often the blog and its posts were viewed. A post
+	# can say otherwise (posts.Post.show_views).
+	show_views: bool = True
 
 	def to_record( self ) -> Record:
 		return {
@@ -70,6 +73,7 @@ class Blog:
 			"description": self.description ,
 			"old_names": self.old_names ,
 			"created_at": self.created_at ,
+			"show_views": self.show_views ,
 		}
 
 	@classmethod
@@ -81,6 +85,7 @@ class Blog:
 			description=record.get( "description" , "" ) ,
 			old_names=list( record.get( "old_names" ) or [] ) ,
 			created_at=record.get( "created_at" , "" ) ,
+			show_views=record.get( "show_views" , True ) ,
 		)
 
 
@@ -130,7 +135,7 @@ def ensure_tx( tx: Transaction , user_id: int ) -> Blog:
 	return blog
 
 
-def save( store: Store , user_id: int , name: str | None , title: str | None , description: str | None ) -> Blog:
+def save( store: Store , user_id: int , name: str | None , title: str | None , description: str | None , show_views: bool | None = None ) -> Blog:
 	"""Change what is given. A new name keeps the old one pointing here."""
 	with store.transaction() as tx:
 		blog = ensure_tx( tx , user_id )
@@ -145,6 +150,8 @@ def save( store: Store , user_id: int , name: str | None , title: str | None , d
 			blog.title = title.strip()[ :TITLE_MAX ]
 		if description is not None:
 			blog.description = description.strip()[ :DESCRIPTION_MAX ]
+		if show_views is not None:
+			blog.show_views = show_views
 		tx.put( BUCKET_BLOGS , user_id , blog.to_record() )
 	changed()
 	return blog
@@ -166,6 +173,7 @@ def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] ) -> PartR
 		title=title[ :TITLE_MAX ] or to_user.display_name ,
 		description=description[ :DESCRIPTION_MAX ] ,
 		created_at=to_iso( utc_now() ) or "" ,
+		show_views=record.get( "show_views" , True ) is not False ,
 	)
 	tx.put( BUCKET_BLOGS , to_user.id , made.to_record() )
 	tx.after_commit( changed )

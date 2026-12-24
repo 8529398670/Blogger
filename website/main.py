@@ -3,7 +3,9 @@ here but the site's own name, for the page shown while the editor restarts."""
 from __future__ import annotations
 
 import hashlib
+import json
 import mimetypes
+import re
 from pathlib import Path
 from typing import Any , Callable
 
@@ -16,7 +18,7 @@ from starlette.responses import HTMLResponse , PlainTextResponse , RedirectRespo
 from starlette.routing import Route
 
 from website import feeds
-from website.guard import Guard
+from website.guard import REPORTS , Counter , Guard
 from website.pages import Pages , blog_path
 from website.source import Away , Missing , Source
 
@@ -34,6 +36,10 @@ class SignedFile( Convertor[ str ] ):
 
 
 register_url_convertor( "signed_file" , SignedFile() )
+
+# Crawlers that run a page's scripts and say who they are.
+BOTS = re.compile( r"(?<!cu)bot\b|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|monitor" , re.IGNORECASE )
+REPORT_MAX = 1024
 
 NOINDEX = { "x-robots-tag": "noindex, nofollow" }
 
@@ -60,6 +66,7 @@ def build( root: Path , source: Source ) -> Starlette:
 	files = { name: path.read_bytes() for name , path in paths.items() }
 	tags = { name: '"' + hashlib.sha256( body ).hexdigest()[ :20 ] + '"' for name , body in files.items() }
 	mimetypes.add_type( "font/woff2" , ".woff2" )
+	reports = Counter( REPORTS )
 	known: dict[ str , Any ] = { "title": "" , "url": "" , "accent": "" }
 
 	async def ask( *parts: str , **query: str ) -> dict[ str , Any ]:
@@ -129,8 +136,9 @@ def build( root: Path , source: Source ) -> Starlette:
 	async def robots( _request: Request ) -> Response:
 		return PlainTextResponse( feeds.robots( ( await ask( "site" ) )[ "site" ][ "url" ] ) )
 
-	async def icon( _request: Request ) -> Response:
-		return Response( await run_in_threadpool( source.icon ) , media_type="image/svg+xml" , headers={ "cache-control": "private, max-age=3600" } )
+	async def icon( request: Request ) -> Response:
+		kind , body = await run_in_threadpool( source.icon , request.url.path[ 1: ] )
+		return Response( body , media_type=kind , headers={ "cache-control": "private, max-age=3600" } )
 
 	async def media( request: Request ) -> Response:
 		kind , length , pieces = await run_in_threadpool( source.picture , request.path_params[ "file_id" ] )
@@ -148,6 +156,27 @@ def build( root: Path , source: Source ) -> Starlette:
 			return Response( status_code=304 , headers=headers )
 		return Response( body , media_type=mimetypes.guess_type( name )[ 0 ] or "application/octet-stream" , headers=headers )
 
+	async def reads( request: Request ) -> Response:
+		"""What static/reads.js reports. It is told the same whether or not it
+		counted."""
+		done = Response( status_code=204 )
+		headers = request.headers
+		length = headers.get( "content-length" , "" )
+		if not ( length.isascii() and length.isdigit() ) or int( length[ :8 ] ) > REPORT_MAX or len( length ) > 8:
+			return Response( status_code=413 )
+		if headers.get( "sec-fetch-site" , "same-origin" ) != "same-origin" or BOTS.search( headers.get( "user-agent" , "bot" ) ) or reports.over( request.scope ):
+			return done
+		try:
+			report = json.loads( await request.body() )
+			wanted = { key: report[ key ] for key in ( "blog" , "link" , "visitor" , "seconds" ) }
+			await run_in_threadpool( source.tell , wanted )
+		except ( ValueError , RecursionError , KeyError , TypeError , Missing , Away ):
+			pass
+		return done
+
+	async def visits( _request: Request ) -> Response:
+		return HTMLResponse( pages.visits( ( await ask( "site" ) )[ "site" ] ) , headers=NOINDEX )
+
 	async def health( _request: Request ) -> Response:
 		return PlainTextResponse( "ok\n" )
 
@@ -158,6 +187,7 @@ def build( root: Path , source: Source ) -> Starlette:
 		print( f"[website] the editor is not answering: {error}" , flush=True )
 		return HTMLResponse( pages.message( known , "away_title" , "away" , refresh=True ) , 503 , headers={ **NOINDEX , "retry-after": "15" } )
 
+	# "settings" is a name no blog can have (app/models/blogs.py).
 	table: list[ tuple[ str , Callable[ ... , Any ] ] ] = [
 		( "/" , home ) ,
 		( "/health" , health ) ,
@@ -165,8 +195,11 @@ def build( root: Path , source: Source ) -> Starlette:
 		( "/sitemap.xml" , sitemap ) ,
 		( "/robots.txt" , robots ) ,
 		( "/icon.svg" , icon ) ,
+		( "/favicon.ico" , icon ) ,
+		( "/apple-touch-icon.png" , icon ) ,
 		( "/media/{file_id}" , media ) ,
 		( "/static/{path:path}" , static ) ,
+		( "/settings/visits" , visits ) ,
 		( "/{name}" , blog ) ,
 		( "/{name}/feed.xml" , blog_feed ) ,
 		( "/{name}/tag/{tag}" , blog ) ,
@@ -175,7 +208,7 @@ def build( root: Path , source: Source ) -> Starlette:
 		( "/{name}/{link}" , post ) ,
 	]
 	app = Starlette(
-		routes=[ Route( path , endpoint ) for path , endpoint in table ] ,
+		routes=[ Route( "/settings/reads" , reads , methods=[ "POST" ] ) , *( Route( path , endpoint ) for path , endpoint in table ) ] ,
 		middleware=[ Middleware( Guard ) ] ,
 		exception_handlers={ Missing: missing , 404: missing , Away: away } ,
 	)

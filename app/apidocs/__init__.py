@@ -254,7 +254,7 @@ CSRF_HEADER = { "name": "X-CSRF-Token" , "in": "header" , "description": "From G
 
 # The order tags appear in, in both files. A tag not listed here comes after
 # these, alphabetically.
-TAG_ORDER = [ "Posts" , "Blog" , "Account" , "Sign-in" , "API keys" , "Files" , "Admin" , "Invite links" , "Owner" , "Webhooks" , "Monitoring" ]
+TAG_ORDER = [ "Posts" , "Blog" , "Stats" , "Account" , "Sign-in" , "API keys" , "Files" , "Admin" , "Invite links" , "Owner" , "Webhooks" , "Monitoring" ]
 
 
 def tag_order( used: set[ str ] ) -> list[ str ]:

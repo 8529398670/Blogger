@@ -1,13 +1,15 @@
-"""This app's look before anyone picks a theme: one accent color and a
-monogram icon made from the app's name. Go's twin is server/brand.
+"""This app's look before anyone picks a theme: one accent color and its
+icon, a pen nib in that color. With app.initials set, the icon is those
+letters instead. Go's twin is server/brand, which only has the letters.
 
 Nothing here is a file to replace. The icon, favicon.ico, the home-screen
 icons, the web manifest and /js/brand.js are all worked out from app.name,
 app.accent and app.initials in config.yaml (app/routes/brand.py serves them),
 so a new app has its own icon and color from its first run, and changing
-those settings changes every one of them on the next page load. An app with a
-real logo puts a square static/icon.png (512px or larger) in place and every
-one of them shows that instead.
+those settings changes every one of them on the next page load. One deployment
+can have a logo of its own: a square icon.png (512px or larger) in its data
+directory, which no update touches, and every one of them shows that instead.
+static/icon.png does the same for every deployment.
 
 The accent is also the Mono theme's main color (theme.js reads it from
 /js/brand.js), so in Mono the tab icon and the buttons on the page match.
@@ -23,9 +25,11 @@ import json
 import math
 import re
 import struct
+import threading
 import unicodedata
 import zlib
 from dataclasses import asdict , dataclass
+from pathlib import Path
 
 from app.core.brand_glyphs import GLYPHS , UNITS_PER_EM
 
@@ -92,6 +96,8 @@ class Brand:
 	# hold every palette color to theme.js's checks.
 	second: str
 	second_dark: str
+	# Whether the icon shows the initials: app.initials is set.
+	lettered: bool = False
 
 	def script( self ) -> bytes:
 		"""/js/brand.js. json.dumps with the <, > and & escaped, so the name
@@ -111,6 +117,7 @@ def from_settings( name: str , accent: str = "" , initials: str = "" , look: str
 	name = name.strip()
 	look = LOOK_STYLE2 if look == LOOK_STYLE2 else LOOK_STYLE1
 	accent = ( accent or palette_accent( name , look ) ).lower()
+	lettered = bool( initials )
 	initials = ( initials or initials_of( name ) ).upper()
 	if look == LOOK_STYLE2:
 		ink , second , second_dark = _ink_on( accent ) , _mix( accent , "#475569" , 15 ) , _mix( accent , "#94a3b8" , 15 )
@@ -124,6 +131,7 @@ def from_settings( name: str , accent: str = "" , initials: str = "" , look: str
 		ink=ink ,
 		second=second ,
 		second_dark=second_dark ,
+		lettered=lettered ,
 	)
 
 
@@ -239,10 +247,10 @@ def _ink_on( color: str ) -> str:
 
 CANVAS = 1000
 # A path is a list of (op, points): op is M, L, Q or C, points flat x, y pairs.
-Path = list[ tuple[ str , tuple[ float , ... ] ] ]
+Shape = list[ tuple[ str , tuple[ float , ... ] ] ]
 
 
-def _background( rounded: bool ) -> Path:
+def _background( rounded: bool ) -> Shape:
 	"""The icon's ground: a rounded square, or the whole square for the
 	home-screen icon, which the phone rounds itself."""
 	if not rounded:
@@ -263,13 +271,13 @@ def _background( rounded: bool ) -> Path:
 	]
 
 
-def _letters( initials: str ) -> Path:
+def _letters( initials: str ) -> Shape:
 	"""The initials' outlines, centered on their ink: one letter large, two
 	or three smaller so they still fit inside the rounded corners."""
 	size = { 1: 600 , 2: 470 , 3: 360 }.get( len( initials ) , 360 )
 	scale = size / UNITS_PER_EM
 	pen = 0.0
-	raw: Path = []
+	raw: Shape = []
 	for char in initials:
 		if char not in GLYPHS:
 			continue
@@ -297,7 +305,53 @@ def _letters( initials: str ) -> Path:
 	]
 
 
-def _d( shape: Path ) -> str:
+def _nib() -> Shape:
+	"""A pen nib writing toward the lower left, with a heart for its breather
+	hole. Drawn upright around 0, 0 with its point down, then turned. The
+	holes run the other way around, so both fills leave them open."""
+	upright: Shape = [
+		# The collar.
+		( "M" , ( -118 , -400 ) ) ,
+		( "L" , ( 118 , -400 ) ) ,
+		( "L" , ( 118 , -308 ) ) ,
+		( "L" , ( -118 , -308 ) ) ,
+		# The blade.
+		( "M" , ( -118 , -262 ) ) ,
+		( "L" , ( 118 , -262 ) ) ,
+		( "C" , ( 138 , -160 , 226 , -90 , 226 , 10 ) ) ,
+		( "C" , ( 226 , 150 , 90 , 290 , 0 , 430 ) ) ,
+		( "C" , ( -90 , 290 , -226 , 150 , -226 , 10 ) ) ,
+		( "C" , ( -226 , -90 , -138 , -160 , -118 , -262 ) ) ,
+		# The heart, and the slit from it to the point.
+		( "M" , ( 0 , -62 ) ) ,
+		( "C" , ( -28 , -122 , -112 , -108 , -112 , -34 ) ) ,
+		( "C" , ( -112 , 26 , -50 , 58 , -17 , 98 ) ) ,
+		( "L" , ( -17 , 404 ) ) ,
+		( "L" , ( 0 , 430 ) ) ,
+		( "L" , ( 17 , 404 ) ) ,
+		( "L" , ( 17 , 98 ) ) ,
+		( "C" , ( 50 , 58 , 112 , 26 , 112 , -34 ) ) ,
+		( "C" , ( 112 , -108 , 28 , -122 , 0 , -62 ) ) ,
+	]
+	turn = math.radians( 40 )
+	cos , sin = math.cos( turn ) , math.sin( turn )
+	middle = CANVAS / 2
+	return [
+		( op , tuple(
+			value
+			for at in range( 0 , len( points ) , 2 )
+			for value in ( middle + points[ at ] * cos - points[ at + 1 ] * sin , middle + points[ at ] * sin + points[ at + 1 ] * cos )
+		) )
+		for op , points in upright
+	]
+
+
+def _mark( brand: Brand ) -> Shape:
+	"""What is on the icon: the nib, or the letters app.initials asks for."""
+	return _letters( brand.initials ) if brand.lettered else _nib()
+
+
+def _d( shape: Shape ) -> str:
 	"""The path as an SVG path's d attribute."""
 	parts = []
 	for index , ( op , points ) in enumerate( shape ):
@@ -307,7 +361,7 @@ def _d( shape: Path ) -> str:
 	return "".join( parts ) + "Z"
 
 
-def _contours( shape: Path , scale: float ) -> list[ list[ tuple[ float , float ] ] ]:
+def _contours( shape: Shape , scale: float ) -> list[ list[ tuple[ float , float ] ] ]:
 	"""The path flattened to closed polygons in pixels."""
 	contours: list[ list[ tuple[ float , float ] ] ] = []
 	for op , raw in shape:
@@ -337,7 +391,7 @@ def _contours( shape: Path , scale: float ) -> list[ list[ tuple[ float , float 
 	return contours
 
 
-def _coverage( shape: Path , size: int ) -> list[ float ]:
+def _coverage( shape: Shape , size: int ) -> list[ float ]:
 	"""How much of each pixel the path covers, 0 to 1, row by row: the
 	signed-area accumulation golang.org/x/image/vector uses."""
 	buffer = [ 0.0 ] * ( size * size + 1 )
@@ -401,7 +455,7 @@ def _coverage( shape: Path , size: int ) -> list[ float ]:
 	return result
 
 
-def _render( layers: list[ tuple[ Path , str ] ] , size: int ) -> bytes:
+def _render( layers: list[ tuple[ Shape , str ] ] , size: int ) -> bytes:
 	"""RGBA rows (not premultiplied, as PNG stores them), each path filled
 	over the last in its color. Mixed premultiplied, so a half-covered edge
 	pixel keeps its full color at half strength rather than going dark."""
@@ -471,18 +525,18 @@ def wrap_png( data: bytes ) -> bytes:
 
 
 def svg( brand: Brand ) -> bytes:
-	"""The monogram as an SVG document."""
+	"""The icon as an SVG document."""
 	return (
 		f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CANVAS} {CANVAS}">'
 		f'<path fill="{brand.accent}" d="{_d(_background(True))}"/>'
-		f'<path fill="{brand.ink}" d="{_d(_letters(brand.initials))}"/></svg>\n'
+		f'<path fill="{brand.ink}" d="{_d(_mark(brand))}"/></svg>\n'
 	).encode()
 
 
 def picture( brand: Brand , size: int , rounded: bool = True ) -> bytes:
-	"""The monogram as a PNG, size pixels square. rounded False fills the
+	"""The icon as a PNG, size pixels square. rounded False fills the
 	whole square, for the home-screen icon."""
-	layers = [ ( _background( rounded ) , brand.accent ) , ( _letters( brand.initials ) , brand.ink ) ]
+	layers = [ ( _background( rounded ) , brand.accent ) , ( _mark( brand ) , brand.ink ) ]
 	return png( _render( layers , size ) , size )
 
 
@@ -503,8 +557,8 @@ def manifest( brand: Brand ) -> bytes:
 
 
 def build( brand: Brand , own: bytes | None = None ) -> dict[ str , tuple[ bytes , str ] ]:
-	"""Every file, by path: (body, content type). own is static/icon.png's
-	bytes, or None for the monogram. With no imaging library to resize it,
+	"""Every file, by path: (body, content type). own is an icon.png's
+	bytes, or None for the drawn icon. With no imaging library to resize it,
 	an own icon is sent as it is for every size and the browser scales it; a
 	file that is not a PNG is ignored."""
 	files: dict[ str , tuple[ bytes , str ] ] = {
@@ -525,3 +579,39 @@ def build( brand: Brand , own: bytes | None = None ) -> dict[ str , tuple[ bytes
 	files[ "/icon-512.png" ] = ( picture( brand , 512 ) , "image/png" )
 	files[ "/apple-touch-icon.png" ] = ( picture( brand , 180 , rounded=False ) , "image/png" )
 	return files
+
+
+# A deployment's own logo, in its data directory or static/: a square PNG,
+# 512px or larger.
+OWN_ICON = "icon.png"
+
+
+class Icons:
+	"""Every file build() makes, kept until a setting or an icon.png changes."""
+
+	def __init__( self , static_dir: Path ) -> None:
+		self.static_dir = static_dir
+		self._lock = threading.Lock()
+		self._key: tuple[ Brand , bytes ] | None = None
+		self._files: dict[ str , tuple[ bytes , str ] ] = {}
+
+	def own( self , app_dir: Path ) -> bytes:
+		"""The data directory's icon.png, else static/icon.png, else empty.
+		One that is not a PNG is passed over."""
+		for folder in ( app_dir , self.static_dir ):
+			try:
+				data = ( folder / OWN_ICON ).read_bytes()
+			except OSError:
+				continue
+			if png_size( data ):
+				return data
+		return b""
+
+	def current( self , brand: Brand , app_dir: Path ) -> dict[ str , tuple[ bytes , str ] ]:
+		"""Drawing takes most of a second, so call it off the event loop."""
+		key = ( brand , self.own( app_dir ) )
+		with self._lock:
+			if self._key != key:
+				self._files = build( brand , key[ 1 ] or None )
+				self._key = key
+			return self._files

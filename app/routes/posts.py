@@ -16,13 +16,14 @@ from app.apidocs import PATH , QUERY , Reply , route
 from app.apidocs import Request as RequestType
 from app.core.logs import KIND_ADMIN
 from app.core.security import actor_from
-from app.models import RestoreError , blogs , files , images , pgp_keys , post_text , to_iso , utc_now
+from app.models import RestoreError , blogs , files , images , pgp_keys , post_text , reads , to_iso , utc_now
 from app.models import posts as models
 from app.routes.admin import OkReply
 from app.routes.helpers import DateTime , Dir , Page , Paged , Refused , get_config , get_store , match_rows , restore_refusal , run , sorted_page
 from app.routes.logs import audit
 
 Visibility = Literal[ "public" , "unlisted" , "private" ]
+ShowViews = Literal[ "" , "show" , "hide" ]
 
 
 class PostRow( Reply ):
@@ -52,6 +53,8 @@ class PostRow( Reply ):
 	delete_after: Annotated[ int | None , Meta( description="Seconds after it goes up, for a post that is not up yet." ) ]
 	sign: Annotated[ bool , Meta( description="Whether you want the editor to sign it when you publish." ) ]
 	signed: Annotated[ bool , Meta( description="Whether what readers get has a signature." ) ]
+	views: Annotated[ int , Meta( description="How often it was opened on the public site, ever. More in GET /api/stats." ) ]
+	show_views: Annotated[ ShowViews , Meta( description="Whether readers see that number. Empty is as your blog says." ) ]
 
 
 class Post( PostRow ):
@@ -59,7 +62,7 @@ class Post( PostRow ):
 	body: Annotated[ str , Meta( description="The working copy, as Markdown. Formulas are $...$ or $$...$$, chemistry \\ce{...}." ) ]
 
 
-def _fields( post: models.Post , home: str ) -> dict[ str , Any ]:
+def _fields( post: models.Post , home: str , views: int ) -> dict[ str , Any ]:
 	return {
 		"id": post.id ,
 		"title": post.title ,
@@ -84,6 +87,8 @@ def _fields( post: models.Post , home: str ) -> dict[ str , Any ]:
 		"delete_after": post.delete_after ,
 		"sign": post.sign ,
 		"signed": post.live is not None and post.live.signature != "" ,
+		"views": views ,
+		"show_views": post.show_views ,
 	}
 
 
@@ -94,7 +99,7 @@ def _home( request: Request ) -> str:
 
 
 def _full( request: Request , post: models.Post ) -> Post:
-	return Post( **_fields( post , _home( request ) ) , body=post.body )
+	return Post( **_fields( post , _home( request ) , reads.views( get_store( request ) , post.user_id , post.id ) ) , body=post.body )
 
 
 def _me( request: Request ) -> int:
@@ -113,7 +118,7 @@ class ListPosts( Page ):
 	q: Annotated[ str , QUERY , Meta( description="Keep posts whose title, text or tags contain this, in any case." ) ] = ""
 	visibility: Annotated[ Literal[ "public" , "unlisted" , "private" ] , QUERY , Meta( description="Keep only these." ) ] = ""  # type: ignore[assignment]
 	state: Annotated[ Literal[ "draft" , "published" , "scheduled" ] , QUERY , Meta( description="Keep only drafts, only what is up, or only what waits for its date." ) ] = ""  # type: ignore[assignment]
-	sort: Annotated[ Literal[ "title" , "updated_at" , "published_at" ] , QUERY , Meta( description="Field to sort the whole list by. Default: last changed first." ) ] = ""  # type: ignore[assignment]
+	sort: Annotated[ Literal[ "title" , "updated_at" , "published_at" , "views" ] , QUERY , Meta( description="Field to sort the whole list by. Default: last changed first." ) ] = ""  # type: ignore[assignment]
 	dir: Dir = ""  # type: ignore[assignment]
 
 
@@ -136,7 +141,8 @@ def list_posts( request: Request , body: ListPosts ) -> PostsReply:
 		found = [ post for post in found if body.state == ( "draft" if not post.published else "scheduled" if post.scheduled( now ) else "published" ) ]
 	texts = match_rows( [ { "post": post , "title": post.title , "body": post.body , "tags": " ".join( post.tags ) } for post in found ] , body.q , "title" , "body" , "tags" )
 	home = _home( request )
-	page = sorted_page( [ PostRow( **_fields( text[ "post" ] , home ) ) for text in texts ] , body.sort , body.dir , body )
+	counts = reads.by_post( get_store( request ) , _me( request ) )
+	page = sorted_page( [ PostRow( **_fields( text[ "post" ] , home , counts.get( text[ "post" ].id , reads.Numbers() ).views ) ) for text in texts ] , body.sort , body.dir , body )
 	return PostsReply( posts=page.pop( "rows" ) , **page )
 
 
@@ -325,6 +331,22 @@ def set_timing( request: Request , body: SetTiming ) -> Post:
 		_time( body.delete_at , "delete_at" ) , body.delete_after ,
 	)
 	audit( request , KIND_ADMIN , "post timing changed" , { "post_id": post.id , "change_to": post.change_to , "change_at": to_iso( post.change_due ) , "delete_at": to_iso( post.delete_due ) } )
+	return _full( request , post )
+
+
+class SetShowViews( PostPath ):
+	show_views: Annotated[ ShowViews , Meta( description="show, hide, or empty for as your blog says." ) ]
+
+
+@route(
+	"POST /api/posts/{post_id}/views" , summary="Show or hide a post's view count" ,
+	tag="Posts" ,
+	description="Whether readers see how often this post was viewed, whatever your blog says for the rest. It is counted either way." ,
+	mcp="set_post_show_views" ,
+)
+def set_show_views( request: Request , body: SetShowViews ) -> Post:
+	post = models.set_show_views( get_store( request ) , _me( request ) , body.post_id , body.show_views )
+	audit( request , KIND_ADMIN , "post view count changed" , { "post_id": post.id , "show_views": post.show_views } )
 	return _full( request , post )
 
 

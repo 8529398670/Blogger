@@ -1544,6 +1544,15 @@
             "description": "Published, and waiting for opens_at.",
             "type": "boolean"
           },
+          "show_views": {
+            "description": "Whether readers see that number. Empty is as your blog says.",
+            "enum": [
+              "",
+              "show",
+              "hide"
+            ],
+            "type": "string"
+          },
           "sign": {
             "description": "Whether you want the editor to sign it when you publish.",
             "type": "boolean"
@@ -1568,6 +1577,10 @@
           "url": {
             "description": "Where readers open it. Empty while nobody but you can.",
             "type": "string"
+          },
+          "views": {
+            "description": "How often it was opened on the public site, ever. More in GET /api/stats.",
+            "type": "integer"
           },
           "visibility": {
             "enum": [
@@ -1596,12 +1609,14 @@
           "published_at",
           "revision",
           "scheduled",
+          "show_views",
           "sign",
           "signed",
           "tags",
           "title",
           "updated_at",
           "url",
+          "views",
           "visibility"
         ],
         "type": "object"
@@ -1697,6 +1712,15 @@
             "description": "Published, and waiting for opens_at.",
             "type": "boolean"
           },
+          "show_views": {
+            "description": "Whether readers see that number. Empty is as your blog says.",
+            "enum": [
+              "",
+              "show",
+              "hide"
+            ],
+            "type": "string"
+          },
           "sign": {
             "description": "Whether you want the editor to sign it when you publish.",
             "type": "boolean"
@@ -1721,6 +1745,10 @@
           "url": {
             "description": "Where readers open it. Empty while nobody but you can.",
             "type": "string"
+          },
+          "views": {
+            "description": "How often it was opened on the public site, ever. More in GET /api/stats.",
+            "type": "integer"
           },
           "visibility": {
             "enum": [
@@ -1748,12 +1776,14 @@
           "published_at",
           "revision",
           "scheduled",
+          "show_views",
           "sign",
           "signed",
           "tags",
           "title",
           "updated_at",
           "url",
+          "views",
           "visibility"
         ],
         "type": "object"
@@ -1778,6 +1808,116 @@
           "bytes_before",
           "compressed",
           "deleted"
+        ],
+        "type": "object"
+      },
+      "Reading": {
+        "properties": {
+          "seconds": {
+            "description": "Active reading, all visitors together: the page was visible, and touched in the last minute.",
+            "type": "integer"
+          },
+          "views": {
+            "description": "Pages opened. Coming back within 30 minutes is the same view.",
+            "type": "integer"
+          },
+          "visitors": {
+            "description": "Different browsers. Someone who comes back is one; someone on two devices is two.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seconds",
+          "views",
+          "visitors"
+        ],
+        "type": "object"
+      },
+      "ReadingBlog": {
+        "properties": {
+          "name": {
+            "description": "Empty for the site's home page.",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Active reading, all visitors together: the page was visible, and touched in the last minute.",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "views": {
+            "description": "Pages opened. Coming back within 30 minutes is the same view.",
+            "type": "integer"
+          },
+          "visitors": {
+            "description": "Different browsers. Someone who comes back is one; someone on two devices is two.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "seconds",
+          "title",
+          "views",
+          "visitors"
+        ],
+        "type": "object"
+      },
+      "ReadingDay": {
+        "properties": {
+          "day": {
+            "description": "YYYY-MM-DD, in UTC.",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Active reading, all visitors together: the page was visible, and touched in the last minute.",
+            "type": "integer"
+          },
+          "views": {
+            "description": "Pages opened. Coming back within 30 minutes is the same view.",
+            "type": "integer"
+          },
+          "visitors": {
+            "description": "Different browsers. Someone who comes back is one; someone on two devices is two.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "seconds",
+          "views",
+          "visitors"
+        ],
+        "type": "object"
+      },
+      "ReadingPost": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Active reading, all visitors together: the page was visible, and touched in the last minute.",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "views": {
+            "description": "Pages opened. Coming back within 30 minutes is the same view.",
+            "type": "integer"
+          },
+          "visitors": {
+            "description": "Different browsers. Someone who comes back is one; someone on two devices is two.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "seconds",
+          "title",
+          "views",
+          "visitors"
         ],
         "type": "object"
       },
@@ -9230,7 +9370,7 @@
     },
     "/api/blog": {
       "get": {
-        "description": "Your blog's name, title, description and address. Every account has one blog.",
+        "description": "Your blog's name, title, description, address, and whether readers see view counts. Every account has one blog.",
         "operationId": "get_api_blog",
         "responses": {
           "200": {
@@ -9244,6 +9384,10 @@
                     "name": {
                       "description": "Its address on the public site: /<name>.",
                       "type": "string"
+                    },
+                    "show_views": {
+                      "description": "Whether readers see how often the blog and its posts were viewed. A post can say otherwise.",
+                      "type": "boolean"
                     },
                     "site_url": {
                       "description": "The public site's own address (website.public_url).",
@@ -9260,6 +9404,7 @@
                   "required": [
                     "description",
                     "name",
+                    "show_views",
                     "site_url",
                     "title",
                     "url"
@@ -9294,7 +9439,7 @@
         ]
       },
       "post": {
-        "description": "Set your blog's name, title or description. What is left out stays as it is.",
+        "description": "Set your blog's name, title or description, or whether readers see view counts. What is left out stays as it is.",
         "operationId": "post_api_blog",
         "requestBody": {
           "content": {
@@ -9317,6 +9462,13 @@
                     "description": "2-40 lowercase letters, digits and dashes. The old name redirects to the new one.",
                     "type": [
                       "string",
+                      "null"
+                    ]
+                  },
+                  "show_views": {
+                    "description": "Whether readers see how often the blog and its posts were viewed.",
+                    "type": [
+                      "boolean",
                       "null"
                     ]
                   },
@@ -9347,6 +9499,10 @@
                       "description": "Its address on the public site: /<name>.",
                       "type": "string"
                     },
+                    "show_views": {
+                      "description": "Whether readers see how often the blog and its posts were viewed. A post can say otherwise.",
+                      "type": "boolean"
+                    },
                     "site_url": {
                       "description": "The public site's own address (website.public_url).",
                       "type": "string"
@@ -9362,6 +9518,7 @@
                   "required": [
                     "description",
                     "name",
+                    "show_views",
                     "site_url",
                     "title",
                     "url"
@@ -18079,7 +18236,8 @@
               "enum": [
                 "title",
                 "updated_at",
-                "published_at"
+                "published_at",
+                "views"
               ],
               "type": "string"
             }
@@ -19095,6 +19253,91 @@
         ]
       }
     },
+    "/api/posts/{post_id}/views": {
+      "post": {
+        "description": "Whether readers see how often this post was viewed, whatever your blog says for the rest. It is counted either way.",
+        "operationId": "post_api_posts_post_id_views",
+        "parameters": [
+          {
+            "description": "The post's id, from GET /api/posts (list_posts over MCP).",
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "show_views": {
+                    "description": "show, hide, or empty for as your blog says.",
+                    "enum": [
+                      "",
+                      "show",
+                      "hide"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "show_views"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Show or hide a post's view count",
+        "tags": [
+          "Posts"
+        ]
+      }
+    },
     "/api/posts/{post_id}/visibility": {
       "post": {
         "description": "public: listed on your blog and in feeds. unlisted: anyone with the link, and in no list. private: only you. A published post made unlisted gets a new random link, and its old ones stop working.",
@@ -19213,6 +19456,261 @@
         "tags": [
           "Monitoring"
         ]
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "description": "Views, different visitors and seconds of active reading, for your blog and each of its posts, over the last days. Counted on the public site, in browsers that run scripts.",
+        "operationId": "get_api_stats",
+        "parameters": [
+          {
+            "description": "How many days back, today included. 0 for all of them.",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 30,
+              "maximum": 3660,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "days": {
+                      "description": "Oldest first, without gaps.",
+                      "items": {
+                        "$ref": "#/components/schemas/ReadingDay"
+                      },
+                      "type": "array"
+                    },
+                    "front": {
+                      "$ref": "#/components/schemas/Reading",
+                      "description": "The blog's own page, its lists of posts."
+                    },
+                    "posts": {
+                      "description": "Every post that was read, most views first. A visitor who read two is in both, so these add up to more than total.",
+                      "items": {
+                        "$ref": "#/components/schemas/ReadingPost"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Reading"
+                    }
+                  },
+                  "required": [
+                    "days",
+                    "front",
+                    "posts",
+                    "total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "How much your blog is read",
+        "tags": [
+          "Stats"
+        ]
+      }
+    },
+    "/api/stats/posts/{post_id}": {
+      "get": {
+        "description": "Views, different visitors and seconds of active reading of one post, over the last days.",
+        "operationId": "get_api_stats_posts_post_id",
+        "parameters": [
+          {
+            "description": "The post's id, from GET /api/posts (list_posts over MCP).",
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many days back, today included. 0 for all of them.",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 30,
+              "maximum": 3660,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "days": {
+                      "description": "Oldest first, without gaps.",
+                      "items": {
+                        "$ref": "#/components/schemas/ReadingDay"
+                      },
+                      "type": "array"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Reading"
+                    }
+                  },
+                  "required": [
+                    "days",
+                    "id",
+                    "title",
+                    "total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "How much one of your posts is read",
+        "tags": [
+          "Stats"
+        ]
+      }
+    },
+    "/api/stats/site": {
+      "get": {
+        "description": "Views, different visitors and seconds of active reading over the last days, for every blog here and the home page. Posts are not named: they are their authors' to see.",
+        "operationId": "get_api_stats_site",
+        "parameters": [
+          {
+            "description": "How many days back, today included. 0 for all of them.",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 30,
+              "maximum": 3660,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "blogs": {
+                      "description": "Every blog that was read, and the home page, most views first.",
+                      "items": {
+                        "$ref": "#/components/schemas/ReadingBlog"
+                      },
+                      "type": "array"
+                    },
+                    "days": {
+                      "description": "Oldest first, without gaps.",
+                      "items": {
+                        "$ref": "#/components/schemas/ReadingDay"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Reading"
+                    }
+                  },
+                  "required": [
+                    "blogs",
+                    "days",
+                    "total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "How much the whole site is read",
+        "tags": [
+          "Stats"
+        ],
+        "x-required-role": "admin"
       }
     },
     "/api/team": {
@@ -19580,6 +20078,9 @@
     },
     {
       "name": "Blog"
+    },
+    {
+      "name": "Stats"
     },
     {
       "name": "Account"

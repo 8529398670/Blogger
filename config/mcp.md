@@ -76,6 +76,9 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`get_pgp_key`](#get_pgp_key) | [`GET /api/pgp-key`](api.md#get-apipgp-key) | any key | Your signing key |
 | [`get_post`](#get_post) | [`GET /api/posts/{post_id}`](api.md#get-apipostspost_id) | any key | One of your posts |
 | [`get_post_signing_text`](#get_post_signing_text) | [`GET /api/posts/{post_id}/signing-text`](api.md#get-apipostspost_idsigning-text) | any key | What a post's signature is of |
+| [`get_post_stats`](#get_post_stats) | [`GET /api/stats/posts/{post_id}`](api.md#get-apistatspostspost_id) | any key | How much one of your posts is read |
+| [`get_site_stats`](#get_site_stats) | [`GET /api/stats/site`](api.md#get-apistatssite) | admin keys | How much the whole site is read (admin) |
+| [`get_stats`](#get_stats) | [`GET /api/stats`](api.md#get-apistats) | any key | How much your blog is read |
 | [`label_my_session`](#label_my_session) | [`POST /api/account/sessions/{session_id}/label`](api.md#post-apiaccountsessionssession_idlabel) | any key | Name one of your devices |
 | [`list_my_sessions`](#list_my_sessions) | [`GET /api/account/sessions`](api.md#get-apiaccountsessions) | any key | Your signed-in devices |
 | [`list_posts`](#list_posts) | [`GET /api/posts`](api.md#get-apiposts) | any key | List your posts |
@@ -92,6 +95,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`revoke_my_session_bulk`](#revoke_my_session_bulk) | [`POST /api/bulk/account/sessions/revoke`](api.md#post-apibulkaccountsessionsrevoke) | any key | Sign out one of your devices, for many at once |
 | [`save_post`](#save_post) | [`POST /api/posts/{post_id}/save`](api.md#post-apipostspost_idsave) | any key | Save a post's working copy |
 | [`set_post_link`](#set_post_link) | [`POST /api/posts/{post_id}/link`](api.md#post-apipostspost_idlink) | any key | Set a post's link |
+| [`set_post_show_views`](#set_post_show_views) | [`POST /api/posts/{post_id}/views`](api.md#post-apipostspost_idviews) | any key | Show or hide a post's view count |
 | [`set_post_timing`](#set_post_timing) | [`POST /api/posts/{post_id}/timing`](api.md#post-apipostspost_idtiming) | any key | Change or delete a post later |
 | [`set_post_visibility`](#set_post_visibility) | [`POST /api/posts/{post_id}/visibility`](api.md#post-apipostspost_idvisibility) | any key | Choose who may read a post |
 | [`set_shortcuts`](#set_shortcuts) | [`POST /api/account/shortcuts`](api.md#post-apiaccountshortcuts) | any key | Change your keyboard shortcuts |
@@ -1208,7 +1212,7 @@ Reserve room for a file and get where to send it. The bytes do not go through MC
 
 ## get_blog
 
-Your blog's name, title, description and address. Every account has one blog.
+Your blog's name, title, description, address, and whether readers see view counts. Every account has one blog.
 
 |  |  |
 |---|---|
@@ -1268,6 +1272,55 @@ The title, tags and text of the working copy as they are signed. Sign it with yo
 |---|---|---|---|---|
 | `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
 
+## get_post_stats
+
+Views, different visitors and seconds of active reading of one post, over the last days.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/stats/posts/{post_id}`](api.md#get-apistatspostspost_id) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `days` | integer | no | 0 to 3660; default `30` | How many days back, today included. 0 for all of them. |
+| `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+
+## get_site_stats
+
+Views, different visitors and seconds of active reading over the last days, for every blog here and the home page. Posts are not named: they are their authors' to see.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/stats/site`](api.md#get-apistatssite) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `days` | integer | no | 0 to 3660; default `30` | How many days back, today included. 0 for all of them. |
+
+## get_stats
+
+Views, different visitors and seconds of active reading, for your blog and each of its posts, over the last days. Counted on the public site, in browsers that run scripts.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/stats`](api.md#get-apistats) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `days` | integer | no | 0 to 3660; default `30` | How many days back, today included. 0 for all of them. |
+
 ## label_my_session
 
 Give one of your devices a name (at most 80 characters; empty clears it). expect, when given, is the name you think it has now.
@@ -1321,7 +1374,7 @@ Your posts, drafts included, without their text. next is the offset of the follo
 | `limit` | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
 | `offset` | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
 | `q` | string | no |  | Keep posts whose title, text or tags contain this, in any case. |
-| `sort` | string | no | one of `title`, `updated_at`, `published_at` | Field to sort the whole list by. Default: last changed first. |
+| `sort` | string | no | one of `title`, `updated_at`, `published_at`, `views` | Field to sort the whole list by. Default: last changed first. |
 | `state` | string | no | one of `draft`, `published`, `scheduled` | Keep only drafts, only what is up, or only what waits for its date. |
 | `visibility` | string | no | one of `public`, `unlisted`, `private` | Keep only these. |
 
@@ -1551,6 +1604,23 @@ The last part of the post's address. A public post's old link redirects to the n
 | `link` | string | yes | at most 120 characters | Letters, digits, dashes and underscores. Empty for the usual one: from the title, or random when unlisted. |
 | `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
 
+## set_post_show_views
+
+Whether readers see how often this post was viewed, whatever your blog says for the rest. It is counted either way.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/posts/{post_id}/views`](api.md#post-apipostspost_idviews) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
+| `show_views` | string | yes | one of ``, `show`, `hide` | show, hide, or empty for as your blog says. |
+
 ## set_post_timing
 
 Set when who can read it changes, and when it deletes itself. This replaces both: what is left out is cleared. A deletion is like one by hand, for good after ten minutes. To put a post up on a date, publish it with opens_at.
@@ -1682,7 +1752,7 @@ Back to a draft only you can see, or, for a scheduled post, it does not go up. I
 
 ## update_blog
 
-Set your blog's name, title or description. What is left out stays as it is.
+Set your blog's name, title or description, or whether readers see view counts. What is left out stays as it is.
 
 |  |  |
 |---|---|
@@ -1696,6 +1766,7 @@ Set your blog's name, title or description. What is left out stays as it is.
 |---|---|---|---|---|
 | `description` | string or null | no | at most 500 characters |  |
 | `name` | string or null | no |  | 2-40 lowercase letters, digits and dashes. The old name redirects to the new one. |
+| `show_views` | boolean or null | no |  | Whether readers see how often the blog and its posts were viewed. |
 | `title` | string or null | no | at most 120 characters |  |
 
 ## whoami

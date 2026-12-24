@@ -37,7 +37,7 @@ from app.core import encryption
 from app.core.db import BUCKET_BLOGS , BUCKET_PGP_KEYS , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
 from app.core.error_codes import CODE_CONFLICT , CODE_INVALID , CODE_NOT_FOUND , Coded
 from app.models import RestoreGoneError , blogs , deleted_long_ago , from_iso , mark_deleted , post_text , to_iso , unmark_deleted , users , utc_now
-from app.models import pgp_keys
+from app.models import pgp_keys , reads
 from app.models.user_data import CLASH_SKIP , CopyOptions , IDMap , PartReport , name_key , register_user_data
 from app.models.users import User
 
@@ -45,6 +45,11 @@ PUBLIC = "public"
 UNLISTED = "unlisted"
 PRIVATE = "private"
 VISIBILITIES = ( PUBLIC , UNLISTED , PRIVATE )
+
+# Whether readers see how often a post was viewed. Empty is as its blog says.
+SHOW = "show"
+HIDE = "hide"
+SHOW_VIEWS = ( "" , SHOW , HIDE )
 
 TITLE_MAX = 200
 # Characters. As JSON it stays under server.body_limit_bytes in any script.
@@ -121,6 +126,7 @@ class Post:
 	delete_after: int | None = None
 	# Whether the author wants it signed when it is published.
 	sign: bool = True
+	show_views: str = ""
 	deleted_at: datetime | None = None
 	deleted_by: int | None = None
 
@@ -168,6 +174,9 @@ class Post:
 	def listed( self ) -> bool:
 		return self.open_to_readers and self.visibility == PUBLIC
 
+	def views_shown( self , blog: blogs.Blog ) -> bool:
+		return blog.show_views if self.show_views == "" else self.show_views == SHOW
+
 	@property
 	def changed_since_live( self ) -> bool:
 		"""Whether the working copy says something readers do not see yet."""
@@ -198,6 +207,7 @@ class Post:
 			"delete_at": to_iso( self.delete_at ) ,
 			"delete_after": self.delete_after ,
 			"sign": self.sign ,
+			"show_views": self.show_views ,
 			"deleted_at": to_iso( self.deleted_at ) ,
 			"deleted_by": self.deleted_by ,
 		}
@@ -227,6 +237,7 @@ class Post:
 			delete_at=from_iso( record.get( "delete_at" ) ) ,
 			delete_after=record.get( "delete_after" ) ,
 			sign=record.get( "sign" , True ) ,
+			show_views=record.get( "show_views" , "" ) ,
 			deleted_at=from_iso( record.get( "deleted_at" ) ) ,
 			deleted_by=record.get( "deleted_by" ) ,
 		)
@@ -558,6 +569,13 @@ def set_visibility( store: Store , user_id: int , post_id: str , visibility: str
 	return post
 
 
+def set_show_views( store: Store , user_id: int , post_id: str , show_views: str ) -> Post:
+	"""At once, for readers too: it is not part of the text."""
+	with _Editing( store , user_id , post_id ) as ( _ , post ):
+		post.show_views = show_views
+	return post
+
+
 def set_link( store: Store , user_id: int , post_id: str , link: str ) -> Post:
 	"""The author's own link, or the usual one again for an empty link."""
 	link = link.strip()
@@ -614,6 +632,7 @@ def purge( store: Store ) -> int:
 	removed += store.delete_where( BUCKET_BLOGS , lambda _key , record: record[ "user_id" ] not in accounts )
 	if removed:
 		blogs.changed()
+	reads.purge( store )
 	return removed
 
 
@@ -720,6 +739,8 @@ def _add( tx: Transaction , to_user: User , source: Any , ids: IDMap , options: 
 				texts += [ post.live.title , post.live.body , *post.live.tags ]
 			if post.visibility not in VISIBILITIES or not all( isinstance( text , str ) for text in texts ):
 				raise ValueError( "not a post" )
+			if post.show_views not in SHOW_VIEWS:
+				raise ValueError( "not a post" )
 			if post.change_to not in ( "" , *VISIBILITIES ) or any( type( after ) is not int for after in ( post.change_after , post.delete_after ) if after is not None ):
 				raise ValueError( "not a post" )
 			if any( at.tzinfo is None for at in ( post.opens_at , post.change_at , post.delete_at ) if at is not None ):
@@ -780,3 +801,4 @@ def _left( tx: Transaction , user: User ) -> None:
 
 
 register_user_data( "posts" , _copy , export=_export , import_=_import , left=_left , not_mirrored="a post is on one blog, at one address" )
+reads.register()

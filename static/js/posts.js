@@ -73,6 +73,7 @@ const Posts = {
 			Dom.el( "td" , { class: "text-break" , children: [ title , words ].filter( Boolean ) } ),
 			Dom.el( "td" , { children: [ Dom.el( "div" , { class: "d-flex flex-wrap gap-1" , children: this.badges( post ) } ) ] } ),
 			Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.when( post.updated_at ) ] } ),
+			Dom.el( "td" , { text: post.views.toLocaleString() } ),
 			Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.rowActions( post.title || I18n.get( "posts.untitled" ) , actions ) ] } ),
 		] } ) );
 	},

@@ -2,7 +2,8 @@
 
 The public site (website/) runs in a container of its own, with no database,
 keys or settings. The one thing it shares with this app is a Unix socket, and
-this is what listens there: a few GET routes that answer JSON, and pictures.
+this is what listens there: a few GET routes that answer JSON, and pictures,
+and one POST, which adds to the counts of who read what (app/models/reads.py).
 It is a separate app from the editor's, so none of the editor's routes, nor
 any way to sign in, exist on it.
 
@@ -20,9 +21,12 @@ the editor and the editor's shutdown is not held up by readers.
 """
 from __future__ import annotations
 
+import json
 import os
+import re
 import threading
 import time
+from pathlib import Path
 from typing import Any , Callable
 
 import uvicorn
@@ -33,17 +37,20 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse , Response , StreamingResponse
 from starlette.routing import Route
 
-from app.core import brand , instances
+from app.core import assets , brand , instances
 from app.core.config import Config
 from app.core.config_live import Holder
 from app.core.db import Store
-from app.models import blogs , files , images , post_text , posts , to_iso , utc_now
+from app.models import blogs , files , images , post_text , posts , reads , to_iso , utc_now
 
 PAGE_SIZE = 10
 FEED_SIZE = 30
 # How long an index is kept when nothing in this process changed a post: an
 # account can be disabled by a `manage` command, which is another process.
 INDEX_SECONDS = 5.0
+# What a reader's browser calls itself: website/static/reads.js makes it.
+VISITOR = re.compile( r"[0-9a-f]{32}" )
+REPORT_MAX = 2048
 
 
 class Missing( Exception ):
@@ -93,6 +100,10 @@ def _blog( shelf: posts.Shelf ) -> dict[ str , Any ]:
 	}
 
 
+# The icon files the site may ask for (app/core/brand.py).
+ICONS = ( "icon.svg" , "favicon.ico" , "apple-touch-icon.png" )
+
+
 class Shop:
 	"""The answers, worked out from one instance."""
 
@@ -103,6 +114,7 @@ class Shop:
 		self._key: tuple[ str , int ] = ( "" , -1 )
 		self._made = 0.0
 		self._index = posts.PublicIndex()
+		self.icons = brand.Icons( Path( assets.resolve( settings.get().static_dir , "" ).static_dir ) )
 
 	def scope( self ) -> str:
 		wanted = self.settings.get().website.instance
@@ -144,9 +156,13 @@ class Shop:
 			"accent": made.accent ,
 		}
 
-	def icon( self ) -> bytes:
+	def icon( self , name: str ) -> tuple[ bytes , str ]:
+		"""One of the editor's own icon files, and its type."""
+		if name not in ICONS:
+			raise Missing()
 		cfg: Config = self.settings.get()
-		return brand.svg( brand.from_settings( cfg.project_name , cfg.accent , cfg.initials , cfg.look ) )
+		made = brand.from_settings( cfg.project_name , cfg.accent , cfg.initials , cfg.look )
+		return self.icons.current( made , Path( cfg.app_dir ) )[ "/" + name ]
 
 	def listing( self , store: Store , pairs: list[ tuple[ posts.Shelf , posts.Post ] ] , page: int , size: int ) -> dict[ str , Any ]:
 		start = ( page - 1 ) * size
@@ -181,7 +197,8 @@ class Shop:
 			shown = [ post for post in shelf.listed if not tag or tag.lower() in ( each.lower() for each in post.live.tags ) ]  # type: ignore[union-attr]
 			if tag and not shown:
 				raise Missing()
-			return { "blog": _blog( shelf ) , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
+			views = reads.views( store , shelf.blog.user_id ) if shelf.blog.show_views else None
+			return { "blog": { **_blog( shelf ) , "views": views } , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
 
 		return self.reading( answer )
 
@@ -196,12 +213,41 @@ class Shop:
 				raise Missing()
 			if target != name:
 				return { "moved": { "blog": target , "link": link } }
+			# None, not a number the page is told not to show.
+			views = reads.views( store , post.user_id , post.id ) if post.views_shown( shelf.blog ) else None
 			return {
 				"blog": _blog( shelf ) ,
-				"post": { **_card( store , shelf , post ) , "body": post.live.body , "listed": post.listed } ,  # type: ignore[union-attr]
+				"post": { **_card( store , shelf , post ) , "body": post.live.body , "listed": post.listed , "views": views } ,  # type: ignore[union-attr]
 				"signed": self.signed( index , post ) ,
 				"around": self.around( shelf , post ) ,
 			}
+
+		return self.reading( answer )
+
+	def read( self , report: Any ) -> dict[ str , Any ]:
+		"""What a reader's browser says it is doing. blog and link name a page
+		the way its address does, both empty for the home page, and only one
+		readers may open is counted."""
+		if not isinstance( report , dict ):
+			raise Missing()
+		name , link , visitor , seconds = ( report.get( key ) for key in ( "blog" , "link" , "visitor" , "seconds" ) )
+		if not isinstance( name , str ) or not isinstance( link , str ) or not isinstance( visitor , str ) or type( seconds ) is not int:
+			raise Missing()
+		if not VISITOR.fullmatch( visitor ) or ( link and not name ):
+			raise Missing()
+
+		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
+			user_id , post_id = reads.HOME , ""
+			if name:
+				shelf = self.shelf( index , index.moved.get( name , name ) )
+				user_id = shelf.blog.user_id
+				if link:
+					post = shelf.by_link.get( link ) or shelf.by_link.get( shelf.moved.get( link , "" ) )
+					if post is None:
+						raise Missing()
+					post_id = post.id
+			reads.record( store , user_id , post_id , visitor , seconds )
+			return {}
 
 		return self.reading( answer )
 
@@ -302,8 +348,9 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 	async def health( _request: Request ) -> Response:
 		return JSONResponse( { "ok": True } )
 
-	async def icon( _request: Request ) -> Response:
-		return Response( await run_in_threadpool( shop.icon ) , media_type="image/svg+xml" )
+	async def icon( request: Request ) -> Response:
+		body , kind = await run_in_threadpool( shop.icon , request.path_params[ "name" ] )
+		return Response( body , media_type=kind )
 
 	async def site( _request: Request ) -> Response:
 		return await answer( dict )
@@ -320,6 +367,17 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 	async def key( request: Request ) -> Response:
 		return await answer( shop.key , request.path_params[ "name" ] , request.query_params.get( "fingerprint" , "" ).upper() )
 
+	async def read( request: Request ) -> Response:
+		try:
+			length = int( request.headers.get( "content-length" , "" ) )
+			if not 0 <= length <= REPORT_MAX:
+				raise Missing()
+			report = json.loads( await request.body() )
+		except ( ValueError , RecursionError ):
+			raise Missing() from None
+		await run_in_threadpool( shop.read , report )
+		return JSONResponse( { "ok": True } )
+
 	async def sitemap( _request: Request ) -> Response:
 		return await answer( shop.sitemap )
 
@@ -333,13 +391,14 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 	return Starlette(
 		routes=[
 			Route( "/health" , health ) ,
-			Route( "/icon" , icon ) ,
+			Route( "/icons/{name}" , icon ) ,
 			Route( "/site" , site ) ,
 			Route( "/home" , home ) ,
 			Route( "/sitemap" , sitemap ) ,
 			Route( "/blogs/{name}" , blog ) ,
 			Route( "/blogs/{name}/{link}" , post ) ,
 			Route( "/keys/{name}" , key ) ,
+			Route( "/reads" , read , methods=[ "POST" ] ) ,
 			Route( "/pictures/{file_id}" , picture ) ,
 		] ,
 		exception_handlers={ Missing: missing , 404: missing } ,

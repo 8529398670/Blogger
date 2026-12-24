@@ -25,6 +25,17 @@ take a date, or a time after the post goes up.
   which runs every 30 seconds; until it has, an overdue post is hidden from readers.
 - A post that deleted itself can be restored for ten minutes through the API or MCP.
 
+## Stats
+
+The Stats screen shows views, unique visitors and active reading time for a blog and each
+of its posts, and for admins the whole site. Reading time counts only while the page is
+visible and was touched in the last minute. Visitors are told apart by a random id in
+their browser, stored as a hash; no address is kept. `/settings/visits` on the public site
+stops a browser from being counted.
+
+Readers see a view count on each post and each blog's page unless Blog settings, or the
+post, says otherwise.
+
 ## Signatures
 
 An author can make or import a PGP key on Blog settings, and sign posts with it. The key
@@ -46,7 +57,8 @@ over the API signs `GET /api/posts/{post_id}/signing-text` and sends that to pub
 - **The editor** (`app/`, `docker/run.sh`): sign-in, the encrypted database, the API.
 - **The public site** (`website/`, `docker/run_site.sh`): read-only pages. It has no
   config, key, database or sign-in. All it shares with the editor is a Unix socket
-  (`app/core/public_socket.py`) that answers only for posts readers may open.
+  (`app/core/public_socket.py`) that answers only for posts readers may open, and takes
+  the counts of who read them.
 
 ## Run it
 

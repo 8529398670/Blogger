@@ -19,19 +19,20 @@ class Blog( Reply ):
 	name: Annotated[ str , Meta( description="Its address on the public site: /<name>." ) ]
 	title: str
 	description: str
+	show_views: Annotated[ bool , Meta( description="Whether readers see how often the blog and its posts were viewed. A post can say otherwise." ) ]
 	url: Annotated[ str , Meta( description="Where readers find it." ) ]
 	site_url: Annotated[ str , Meta( description="The public site's own address (website.public_url)." ) ]
 
 
 def _row( request: Request , blog: models.Blog ) -> Blog:
 	site = get_config( request ).website.public_url
-	return Blog( name=blog.name , title=blog.title , description=blog.description , url=f"{site}/{blog.name}" , site_url=site )
+	return Blog( name=blog.name , title=blog.title , description=blog.description , show_views=blog.show_views , url=f"{site}/{blog.name}" , site_url=site )
 
 
 @route(
 	"GET /api/blog" , summary="Your blog" ,
 	tag="Blog" ,
-	description="Your blog's name, title, description and address. Every account has one blog." ,
+	description="Your blog's name, title, description, address, and whether readers see view counts. Every account has one blog." ,
 	mcp="get_blog" , read_only=True ,
 )
 def get_blog( request: Request ) -> Blog:
@@ -42,15 +43,16 @@ class SaveBlog( RequestType ):
 	name: Annotated[ str | None , Meta( description="2-40 lowercase letters, digits and dashes. The old name redirects to the new one." ) ] = None
 	title: Annotated[ str , Meta( max_length=models.TITLE_MAX ) ] | None = None
 	description: Annotated[ str , Meta( max_length=models.DESCRIPTION_MAX ) ] | None = None
+	show_views: Annotated[ bool | None , Meta( description="Whether readers see how often the blog and its posts were viewed." ) ] = None
 
 
 @route(
 	"POST /api/blog" , summary="Change your blog" ,
 	tag="Blog" , errors=( 409 , ) ,
-	description="Set your blog's name, title or description. What is left out stays as it is." ,
+	description="Set your blog's name, title or description, or whether readers see view counts. What is left out stays as it is." ,
 	mcp="update_blog" ,
 )
 def save_blog( request: Request , body: SaveBlog ) -> Blog:
-	blog = models.save( get_store( request ) , actor_from( request ).user.id , body.name , body.title , body.description )
+	blog = models.save( get_store( request ) , actor_from( request ).user.id , body.name , body.title , body.description , body.show_views )
 	audit( request , KIND_ADMIN , "blog changed" , { "user_id": blog.user_id , "name": blog.name } )
 	return _row( request , blog )

@@ -239,6 +239,12 @@ class Store:
 				"CREATE TABLE IF NOT EXISTS sequences (bucket TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)"
 			)
 			connection.execute( "CREATE TABLE IF NOT EXISTS sealing (version INTEGER NOT NULL)" )
+			# Not a bucket, and not encrypted: see app/models/reads.py.
+			connection.execute(
+				"CREATE TABLE IF NOT EXISTS reads (day TEXT NOT NULL, user_id INTEGER NOT NULL, post_id TEXT NOT NULL, visitor TEXT NOT NULL, "
+				"views INTEGER NOT NULL, seconds INTEGER NOT NULL, last_at REAL NOT NULL, PRIMARY KEY (day, user_id, post_id, visitor)) WITHOUT ROWID"
+			)
+			connection.execute( "CREATE INDEX IF NOT EXISTS reads_page ON reads (user_id, post_id, visitor)" )
 
 	def schema_version( self ) -> int:
 		"""The version this database is at. See "data migrations" below."""
@@ -416,6 +422,10 @@ class Transaction:
 	def set_schema_version( self , version: int ) -> None:
 		"""In this transaction, so a migration and its version commit together."""
 		self._connection.execute( f"PRAGMA user_version = {int(version)}" )
+
+	def sql( self , query: str , values: Sequence[ Any ] = () ) -> list[ tuple[ Any , ... ] ]:
+		"""For a table that is not a bucket (app/models/reads.py)."""
+		return self._connection.execute( query , values ).fetchall()
 
 	def get( self , bucket: str , key: Key ) -> Record | None:
 		row = self._connection.execute( f"SELECT value FROM {_table(bucket)} WHERE key = ?" , ( key , ) ).fetchone()

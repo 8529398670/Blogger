@@ -69,6 +69,7 @@
 			<div class="offcanvas-body">
 				<nav id="sidebar-nav" class="nav nav-pills flex-column w-100 gap-1" data-i18n-attr="aria-label:nav.sidebar_label">
 					<a class="nav-link" href="/posts" data-nav="posts"><i class="bi bi-journal-richtext" aria-hidden="true"></i><span data-i18n="nav.posts"></span></a>
+					<a class="nav-link" href="/stats" data-nav="stats"><i class="bi bi-bar-chart" aria-hidden="true"></i><span data-i18n="nav.stats"></span></a>
 					<a class="nav-link" href="/blog-settings" data-nav="blog"><i class="bi bi-gear" aria-hidden="true"></i><span data-i18n="nav.blog"></span></a>
 					<!-- Account: its second line names who is signed in (App.labelAccount). -->
 					<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
@@ -285,6 +286,7 @@
 											<th scope="col" data-sort="title"><button type="button" class="th-sort" data-i18n="posts.table_title"></button></th>
 											<th scope="col" data-i18n="posts.table_readers"></th>
 											<th scope="col" data-sort="updated_at"><button type="button" class="th-sort" data-i18n="posts.table_updated"></button></th>
+											<th scope="col" data-sort="views"><button type="button" class="th-sort" data-i18n="posts.table_views"></button></th>
 											<th scope="col" data-i18n="posts.table_actions"></th>
 										</tr>
 									</thead>
@@ -293,6 +295,95 @@
 							</div>
 						</div>
 					</section>
+				</section>
+
+				<section class="view view-wide" data-view="stats" data-path="/stats" id="stats-panel" hidden>
+					<div class="d-flex flex-wrap align-items-center gap-2">
+						<select id="stats-days" class="form-select w-auto" autocomplete="off" data-i18n-attr="aria-label:stats.period_label">
+							<option value="7" data-i18n="stats.days_7"></option>
+							<option value="30" data-i18n="stats.days_30" selected></option>
+							<option value="90" data-i18n="stats.days_90"></option>
+							<option value="0" data-i18n="stats.days_all"></option>
+						</select>
+						<select id="stats-measure" class="form-select w-auto" autocomplete="off" data-i18n-attr="aria-label:stats.measure_label">
+							<option value="views" data-i18n="stats.measure_views"></option>
+							<option value="visitors" data-i18n="stats.measure_visitors"></option>
+							<option value="seconds" data-i18n="stats.measure_seconds"></option>
+						</select>
+						<select id="stats-scope" class="form-select w-auto" autocomplete="off" data-i18n-attr="aria-label:stats.scope_label" hidden>
+							<option value="mine" data-i18n="stats.scope_mine"></option>
+							<option value="site" data-i18n="stats.scope_site"></option>
+						</select>
+					</div>
+					<div id="stats-post" class="d-flex flex-wrap align-items-center gap-2" hidden>
+						<button id="stats-back" type="button" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left" aria-hidden="true"></i> <span data-i18n="stats.back"></span></button>
+						<h3 id="stats-post-title" class="h5 mb-0 text-break"></h3>
+					</div>
+					<div id="stats-numbers" class="vstack gap-3">
+					<div class="row g-3">
+						<div class="col-6 col-xl-3">
+							<div class="card h-100"><div class="card-body">
+								<div class="small text-body-secondary" data-i18n="stats.measure_views"></div>
+								<div id="stats-views" class="fs-3 fw-semibold"></div>
+							</div></div>
+						</div>
+						<div class="col-6 col-xl-3">
+							<div class="card h-100"><div class="card-body">
+								<div class="small text-body-secondary" data-i18n="stats.measure_visitors"></div>
+								<div id="stats-visitors" class="fs-3 fw-semibold"></div>
+							</div></div>
+						</div>
+						<div class="col-6 col-xl-3">
+							<div class="card h-100"><div class="card-body">
+								<div class="small text-body-secondary" data-i18n="stats.measure_seconds"></div>
+								<div id="stats-time" class="fs-3 fw-semibold"></div>
+							</div></div>
+						</div>
+						<div class="col-6 col-xl-3">
+							<div class="card h-100"><div class="card-body">
+								<div class="small text-body-secondary" data-i18n="stats.each"></div>
+								<div id="stats-each" class="fs-3 fw-semibold"></div>
+							</div></div>
+						</div>
+					</div>
+					<section class="card">
+						<div class="card-body">
+							<h3 id="stats-chart-title" class="card-title"></h3>
+							<div id="stats-chart" class="stats-chart"></div>
+							<details class="mt-2">
+								<summary class="small" data-i18n="stats.as_table"></summary>
+								<div class="table-responsive stats-days mt-2">
+									<table id="stats-days-table" class="table table-sm mb-0">
+										<thead><tr><th scope="col" data-i18n="stats.table_day"></th><th scope="col" data-i18n="stats.measure_views"></th><th scope="col" data-i18n="stats.measure_visitors"></th><th scope="col" data-i18n="stats.measure_seconds"></th></tr></thead>
+										<tbody></tbody>
+									</table>
+								</div>
+							</details>
+						</div>
+					</section>
+					<section id="stats-list" class="card">
+						<div class="card-body">
+							<div class="table-responsive">
+								<table id="stats-table" class="table table-hover align-middle" data-empty="stats.empty">
+									<thead>
+										<tr>
+											<th scope="col" data-sort="title"><button type="button" class="th-sort"><span id="stats-name" data-i18n="stats.table_post"></span></button></th>
+											<th scope="col" data-sort="views"><button type="button" class="th-sort" data-i18n="stats.measure_views"></button></th>
+											<th scope="col" data-sort="visitors"><button type="button" class="th-sort" data-i18n="stats.measure_visitors"></button></th>
+											<th scope="col" data-sort="seconds"><button type="button" class="th-sort" data-i18n="stats.measure_seconds"></button></th>
+											<th scope="col" data-sort="each"><button type="button" class="th-sort" data-i18n="stats.each"></button></th>
+										</tr>
+									</thead>
+									<tbody></tbody>
+								</table>
+							</div>
+						</div>
+					</section>
+					</div>
+					<div class="small text-body-secondary">
+						<p class="mb-1" data-i18n="stats.help"></p>
+						<a id="stats-uncount" target="_blank" rel="noopener" data-i18n="stats.uncount" hidden></a>
+					</div>
 				</section>
 
 				<!-- /write is a new post, /write/<id> one that exists: see write.js. -->
@@ -437,6 +528,18 @@
 									</form>
 								</div>
 							</section>
+							<section id="write-views-box" class="card" data-write hidden>
+								<div class="card-body">
+									<h3 class="card-title" data-i18n="write.views_heading"></h3>
+									<label for="write-views" class="visually-hidden" data-i18n="write.views_heading"></label>
+									<select id="write-views" class="form-select" aria-describedby="write-views-help">
+										<option value="" data-i18n="write.views_blog"></option>
+										<option value="show" data-i18n="write.views_show"></option>
+										<option value="hide" data-i18n="write.views_hide"></option>
+									</select>
+									<p id="write-views-help" class="form-text mb-0"></p>
+								</div>
+							</section>
 							<section id="write-sign-box" class="card" data-write hidden>
 								<div class="card-body">
 									<div class="form-check">
@@ -476,6 +579,11 @@
 										<input id="blog-name" class="form-control" minlength="2" maxlength="40" required autocapitalize="none" spellcheck="false" aria-describedby="blog-name-help" />
 									</div>
 									<p id="blog-name-help" class="form-text mb-0" data-i18n="blog.name_help"></p>
+								</div>
+								<div class="form-check mb-3">
+									<input id="blog-show-views" class="form-check-input" type="checkbox" aria-describedby="blog-show-views-help" />
+									<label for="blog-show-views" class="form-check-label" data-i18n="blog.show_views_label"></label>
+									<p id="blog-show-views-help" class="form-text mb-0" data-i18n="blog.show_views_help"></p>
 								</div>
 								<div class="d-flex flex-wrap align-items-center gap-2">
 									<button type="submit" class="btn btn-primary" data-write data-i18n="ui.save"></button>
@@ -1760,6 +1868,7 @@
 	<script src="/js/timing.js"></script>
 	<script src="/js/write.js"></script>
 	<script src="/js/blog.js"></script>
+	<script src="/js/stats.js"></script>
 	<script src="/js/about.js"></script>
 	<script src="/js/join.js"></script>
 	<script src="/js/pin.js"></script>

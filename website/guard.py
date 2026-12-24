@@ -24,12 +24,16 @@ HEADERS = {
 
 WINDOW_SECONDS = 60
 REQUESTS = 600
+# Reports of reading (static/reads.js), which are written down: a tab sends four.
+REPORTS = 120
 ADDRESSES_MAX = 20000
 
 
-class Guard:
-	def __init__( self , app: ASGIApp ) -> None:
-		self.app = app
+class Counter:
+	"""How many requests each address made this minute."""
+
+	def __init__( self , most: int ) -> None:
+		self.most = most
 		self.started = time.monotonic()
 		self.counts: dict[ str , int ] = {}
 
@@ -39,7 +43,13 @@ class Guard:
 			self.started , self.counts = now , {}
 		key = visitor( scope )
 		self.counts[ key ] = self.counts.get( key , 0 ) + 1
-		return self.counts[ key ] > REQUESTS
+		return self.counts[ key ] > self.most
+
+
+class Guard:
+	def __init__( self , app: ASGIApp ) -> None:
+		self.app = app
+		self.counter = Counter( REQUESTS )
 
 	async def __call__( self , scope: Scope , receive: Receive , send: Send ) -> None:
 		if scope[ "type" ] != "http":
@@ -53,7 +63,7 @@ class Guard:
 					headers.setdefault( name , value )
 			await send( message )
 
-		if scope[ "path" ] != "/health" and self.over( scope ):
+		if scope[ "path" ] != "/health" and self.counter.over( scope ):
 			await PlainTextResponse( "Too many requests.\n" , 429 , { "retry-after": str( WINDOW_SECONDS ) } )( scope , receive , send_guarded )
 			return
 		await self.app( scope , receive , send_guarded )

@@ -77,7 +77,7 @@ article + .turn:not(.card + .turn) { border-top: 1px solid var(--line); padding-
 .signed p { margin: .75rem 0; }
 .signed .mark { color: var(--ink); }
 .signed pre { overflow-x: auto; background: var(--fill); padding: .6rem .9rem; border-radius: 4px; margin: .75rem 0; }
-.signed button { font: inherit; color: var(--ink); background: var(--fill); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .75rem; cursor: pointer; }
+.signed button, .visits button { font: inherit; color: var(--ink); background: var(--fill); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .75rem; cursor: pointer; }
 .signed .good { color: var(--ink); font-weight: 600; }
 .signed .bad { color: #c0392b; font-weight: 600; }
 /* The Markdown, until site.js has drawn it. */
