@@ -6,11 +6,6 @@ import http.client
 import sys
 from pathlib import Path
 
-import uvicorn
-
-from website.main import build
-from website.source import Source
-
 ROOT = Path( __file__ ).resolve().parent.parent
 
 
@@ -28,6 +23,13 @@ def main() -> int:
 			return 0 if connection.getresponse().status == 200 else 1
 		except OSError:
 			return 1
+	# Only here: the health check runs every 30 seconds and needs none of it,
+	# and loading it all takes seconds on a Raspberry Pi.
+	import uvicorn
+
+	from website.main import build
+	from website.source import Source
+
 	print( f"[website] listening on {args.listen}, reading from {args.socket}" , flush=True )
 	uvicorn.run(
 		build( ROOT , Source( args.socket ) ) ,
