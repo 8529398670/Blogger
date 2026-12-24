@@ -1,0 +1,27 @@
+/* What the Layout screen (static/js/layout.js) adds to its preview of a blog:
+   it is loaded in the preview's shadow root, after the public site's own
+   stylesheets. */
+:host { display: block; margin-inline: auto; }
+.body { user-select: none; -webkit-user-select: none; }
+.body a { cursor: inherit; }
+[data-block] { position: relative; cursor: pointer; outline: 2px solid transparent; outline-offset: 6px; border-radius: 2px; }
+.banner[data-block] { outline-offset: -2px; }
+[data-block]:hover { outline-color: color-mix(in oklab, #2f6fde 45%, transparent); }
+[data-block].is-selected { outline-color: #2f6fde; }
+.handle {
+	position: absolute; top: 0; right: 0; z-index: 2; padding: .3rem .7rem;
+	border: 0; border-radius: 4px; background: #2f6fde; color: #fff;
+	font: 600 .875rem/1.4 system-ui, sans-serif; text-shadow: none; white-space: nowrap;
+	cursor: grab; touch-action: none; opacity: 0;
+}
+[data-block]:hover > .handle, [data-block].is-selected > .handle, .handle:focus-visible { opacity: 1; }
+.handle:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+@media (hover: none) { .handle { opacity: .85; } }
+.is-dragging, .is-dragging * { cursor: grabbing !important; }
+.is-dragging .handle { opacity: 0 !important; }
+.is-moving { opacity: .35; }
+.drop-line { height: 5px; margin-block: -2px; border-radius: 3px; background: #2f6fde; }
+.hint { margin: 0; padding: 1rem; border: 2px dashed var(--line); border-radius: 4px; color: var(--quiet); font: 1rem/1.4 var(--ui); text-align: center; }
+.banner > .hint { align-self: center; margin-inline: auto; }
+.area-none { grid-column: 1 / -1; }
+.is-missing { min-height: 4rem; opacity: .5; }

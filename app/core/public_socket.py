@@ -41,7 +41,7 @@ from app.core import assets , brand , instances , sites
 from app.core.config import Config
 from app.core.config_live import Holder
 from app.core.db import Store
-from app.models import blogs , files , images , post_text , posts , reads , to_iso , utc_now
+from app.models import blogs , files , images , layouts , post_text , posts , reads , to_iso , utc_now
 
 PAGE_SIZE = 10
 FEED_SIZE = 30
@@ -68,15 +68,18 @@ def _updated( post: posts.Post ) -> str:
 	return max( post.live.updated_at , to_iso( post.published_at ) or "" )  # type: ignore[union-attr]
 
 
+def _shows( store: Store , image: str , user_id: int ) -> bool:
+	"""Deleted since, or never this person's: nothing, not a broken picture."""
+	file = files.get_file( store , image )
+	return file is not None and not file.deleted and file.state == files.READY and file.user_id == user_id
+
+
 def _card( store: Store , shelf: posts.Shelf , post: posts.Post ) -> dict[ str , Any ]:
 	live = post.live
 	assert live is not None
 	image = post_text.first_image( live.body )
-	if image:
-		# Deleted since, or never this person's: no thumbnail, not a broken one.
-		file = files.get_file( store , image )
-		if file is None or file.deleted or file.state != files.READY or file.user_id != post.user_id:
-			image = ""
+	if image and not _shows( store , image , post.user_id ):
+		image = ""
 	return {
 		"blog": shelf.blog.name ,
 		"blog_title": shelf.blog.title ,
@@ -93,7 +96,14 @@ def _card( store: Store , shelf: posts.Shelf , post: posts.Post ) -> dict[ str ,
 	}
 
 
-def _blog( shelf: posts.Shelf ) -> dict[ str , Any ]:
+def _layout( store: Store , blog: blogs.Blog ) -> layouts.Layout | None:
+	"""The published one, without pictures that are gone. Never the draft."""
+	if blog.layout_live is None:
+		return None
+	return layouts.with_pictures( blog.layout_live , lambda image: image if _shows( store , image , blog.user_id ) else "" )
+
+
+def _blog( store: Store , shelf: posts.Shelf ) -> dict[ str , Any ]:
 	tags: dict[ str , list[ Any ] ] = {}
 	for post in shelf.listed:
 		for tag in post.live.tags:  # type: ignore[union-attr]
@@ -103,6 +113,8 @@ def _blog( shelf: posts.Shelf ) -> dict[ str , Any ]:
 		"title": shelf.blog.title ,
 		"description": shelf.blog.description ,
 		"author": shelf.author ,
+		# None for a blog that looks the usual way.
+		"layout": _layout( store , shelf.blog ) ,
 		"tags": [ { "name": name , "posts": count } for name , count in sorted( tags.values() , key=lambda pair: ( -pair[ 1 ] , pair[ 0 ].lower() ) ) ] ,
 	}
 
@@ -210,7 +222,7 @@ class Shop:
 		if tag and not shown:
 			raise Missing()
 		views = reads.views( store , shelf.blog.user_id ) if shelf.blog.show_views else None
-		return { "blog": { **_blog( shelf ) , "views": views } , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
+		return { "blog": { **_blog( store , shelf ) , "views": views } , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
 
 	def post( self , host: str , name: str , link: str ) -> dict[ str , Any ]:
 		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
@@ -226,7 +238,7 @@ class Shop:
 			# None, not a number the page is told not to show.
 			views = reads.views( store , post.user_id , post.id ) if post.views_shown( shelf.blog ) else None
 			return {
-				"blog": _blog( shelf ) ,
+				"blog": _blog( store , shelf ) ,
 				"post": { **_card( store , shelf , post ) , "body": post.live.body , "listed": post.listed , "views": views } ,  # type: ignore[union-attr]
 				"signed": self.signed( index , post ) ,
 				"around": self.around( shelf , post ) ,
@@ -315,7 +327,8 @@ class Shop:
 			return { "blogs": [] , "posts": [] }
 
 	def picture( self , host: str , file_id: str ) -> tuple[ str , int , Any , Callable[ [] , None ] ]:
-		"""Type, size and bytes of a picture in a post readers may open. The
+		"""Type, size and bytes of a picture in a post readers may open, or in a
+		published layout. The
 		database is held until the last byte is sent: call the release."""
 		scope = self.scope( host )
 		if not scope:

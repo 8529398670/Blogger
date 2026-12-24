@@ -136,6 +136,32 @@ const Files = {
 		Dom.show( Dom.get( "file-progress-box" ) , true );
 	},
 
+	// The biggest side of a picture as readers get it.
+	imageSide: 2400,
+
+	// A photo is drawn again before it goes up: at a size a page needs, and
+	// without what a phone writes into it, such as where it was taken.
+	async shrink( file ) {
+		if ( !/^image\/(?:png|jpeg|gif|webp)$/.test( file.type ) ) throw new Error( I18n.get( "write.image_kind" ) );
+		if ( file.type === "image/gif" ) return file;
+		let bitmap;
+		try {
+			bitmap = await createImageBitmap( file );
+		} catch ( error ) {
+			throw new Error( I18n.get( "write.image_kind" ) );
+		}
+		const scale = Math.min( 1 , this.imageSide / Math.max( bitmap.width , bitmap.height ) );
+		const canvas = document.createElement( "canvas" );
+		canvas.width = Math.max( 1 , Math.round( bitmap.width * scale ) );
+		canvas.height = Math.max( 1 , Math.round( bitmap.height * scale ) );
+		canvas.getContext( "2d" ).drawImage( bitmap , 0 , 0 , canvas.width , canvas.height );
+		bitmap.close();
+		const blob = await new Promise( ( resolve ) => canvas.toBlob( resolve , file.type , 0.88 ) );
+		// Never the original instead: it may say where the photo was taken.
+		if ( !blob ) throw new Error( I18n.get( "write.image_kind" ) );
+		return new File( [ blob ] , file.name || "picture" , { type: blob.type } );
+	},
+
 	// Answers the new file's id.
 	async upload( file ) {
 		this.showProgress( file , 0 );

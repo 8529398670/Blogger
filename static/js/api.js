@@ -329,6 +329,10 @@ const Api = {
 	siteStats( days )            { return this.request( "/api/stats/site" + this.query( { days: days } ) ); },
 	blog()                       { return this.request( "/api/blog" ); },
 	saveBlog( values )           { return this.post( "/api/blog" , values ); },
+	layout()                     { return this.request( "/api/blog/layout" ); },
+	saveLayout( revision , layout ) { return this.post( "/api/blog/layout" , { revision: revision , layout: layout } ); },
+	// publish or revert.
+	layoutAction( action , revision ) { return this.post( "/api/blog/layout/" + action , { revision: revision } ); },
 	createFile( name , size , type ) { return this.post( "/api/files" , { name: name , size: size , type: type } ); },
 	sendFileChunk( id , index , piece ) {
 		return this.request( "/api/files/" + encodeURIComponent( id ) + "/chunks/" + index , {

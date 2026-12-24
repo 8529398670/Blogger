@@ -59,10 +59,12 @@ class Pages:
 	def page(
 		self , site: dict[ str , Any ] , title: str , main: str , * ,
 		path: str = "" , description: str = "" , listed: bool = True , kind: str = "website" , image: str = "" , feed: str = "/feed.xml" , extra: str = "" , reads: tuple[ str , str ] | None = None ,
+		layout: dict[ str , Any ] | None = None ,
 	) -> str:
 		"""path is the page's one address, for a page search engines may keep;
 		listed=False asks them not to. reads is the blog and link a visit counts
-		for (static/reads.js), both empty for the home page."""
+		for (static/reads.js), both empty for the home page. layout is the
+		blog's own, when it has one: main is then made by laid_out."""
 		name = site.get( "title" ) or ""
 		url = site.get( "url" ) or ""
 		full = f"{title} · {name}" if title and name and title != name else title or name
@@ -97,13 +99,24 @@ class Pages:
 		for script in ( "vendor/katex/katex.min.js" , "vendor/katex/contrib/mhchem.min.js" , "md.js" , "site.js" , "reads.js" ):
 			head.append( f'<script defer src="/static/{script}?v={self.build}"></script>' )
 		body = "<body>" if reads is None else f'<body data-reads-blog="{e( reads[ 0 ] )}" data-reads-link="{e( reads[ 1 ] )}">'
+		look = layout[ "look" ] if layout else {}
+		own = ""
+		if look:
+			own = f' data-tint="{e( look[ "background" ] )}" data-font="{e( look[ "font" ] )}"' + ( " data-own-accent" if look[ "accent" ] else "" )
+		before = after = ""
+		if layout:
+			before = ( f'<img class="backdrop" src="/media/{e( look[ "backdrop" ] )}" alt="">\n' if look[ "backdrop" ] else "" ) + '<div class="page">\n'
+			after = "</div>\n"
+			main = f'<main id="main" class="layout" data-side="{e( layout[ "side" ] )}">{main}</main>\n'
+		else:
+			main = f'<main id="main">{main}</main>\n'
 		return (
-			f'<!DOCTYPE html>\n<html lang="{self.w( "lang" )}" data-accent="{e( site.get( "accent" ) or "" )}">\n<head>\n' + "\n".join( filter( None , head ) ) + f"\n</head>\n{body}\n"
+			f'<!DOCTYPE html>\n<html lang="{self.w( "lang" )}" data-accent="{e( look.get( "accent" ) or site.get( "accent" ) or "" )}"{own}>\n<head>\n' + "\n".join( filter( None , head ) ) + f"\n</head>\n{body}\n"
 			f'<a class="skip" href="#main">{self.w( "skip" )}</a>\n'
-			f'<header class="top"><a class="site-name" href="/">{e( name )}</a><nav>'
+			f'{before}<header class="top"><a class="site-name" href="/">{e( name )}</a><nav>'
 			f'<a href="{e( feed )}">{self.w( "rss" )}</a>'
 			f'<button type="button" id="theme" hidden data-light="{self.w( "light" )}" data-dark="{self.w( "dark" )}"></button></nav></header>\n'
-			f'<main id="main">{main}</main>\n</body>\n</html>\n'
+			f'{main}{after}</body>\n</html>\n'
 		)
 
 	def views( self , count: int | None ) -> str:
@@ -145,6 +158,84 @@ class Pages:
 			turn += f'<a class="next" rel="next" href="{e( path )}?page={page + 1}">{self.w( "older" )}</a>'
 		return cards + ( f'<nav class="turn" aria-label="{self.w( "pages" )}">{turn}</nav>' if turn else "" )
 
+	# -- a blog's own layout (app/models/layouts.py) ---------------------------
+
+	@staticmethod
+	def image( image: str , alt: str , kind: str = "" , lazy: bool = True ) -> str:
+		named = f'class="{kind}" ' if kind else ""
+		return f'<img {named}src="/media/{e( image )}" alt="{e( alt )}"' + ( ' loading="lazy">' if lazy else ">" )
+
+	def block( self , block: dict[ str , Any ] , blog: dict[ str , Any ] , front: bool , heading: str , posts: str ) -> str:
+		"""One block, or "" when there is nothing in it. heading is the id of
+		the block whose words are the page's h1; front, whether this is the
+		blog's own page and not a post's."""
+		kind , title = block[ "type" ] , e( blog[ "title" ] or blog[ "author" ] )
+		tag = "h1" if block[ "id" ] == heading else "p"
+		if tag == "p":
+			title = f'<a href="{e( blog_home( blog[ "name" ] ) )}">{title}</a>'
+		if kind == "banner":
+			if not block[ "image" ] and not block[ "show_title" ]:
+				return ""
+			words = f'<{tag} class="banner-title blog-title">{title}</{tag}>' if block[ "show_title" ] else ""
+			picture = self.image( block[ "image" ] , block[ "alt" ] , lazy=False ) if block[ "image" ] else ""
+			return f'<div class="block banner" data-size="{e( block[ "size" ] )}" data-focus="{e( block[ "focus" ] )}"{" data-wide" if block[ "wide" ] else ""}>{picture}{words}</div>'
+		if kind == "title":
+			portrait = self.image( block[ "image" ] , block[ "alt" ] , "portrait" , False ) if block[ "image" ] else ""
+			words = f"<h1>{title}</h1>" if tag == "h1" else f'<p class="blog-title">{title}</p>'
+			about = f"<p>{e( blog[ 'description' ] )}</p>" if block[ "show_description" ] and blog[ "description" ] else ""
+			seen = f'<p class="meta">{self.views( blog[ "views" ] )}</p>' if front and blog[ "views" ] is not None else ""
+			return f'<header class="block intro" data-align="{e( block[ "align" ] )}">{portrait}{words}{about}{seen}</header>'
+		if kind == "image":
+			if not block[ "image" ]:
+				return ""
+			picture = self.image( block[ "image" ] , block[ "alt" ] )
+			if block[ "link" ]:
+				name = "" if block[ "alt" ] else f' aria-label="{e( block[ "caption" ] or block[ "link" ] )}"'
+				picture = f'<a href="{e( block[ "link" ] )}" rel="noopener nofollow"{name}>{picture}</a>'
+			caption = f'<figcaption>{e( block[ "caption" ] )}</figcaption>' if block[ "caption" ] else ""
+			return f'<figure class="block picture" data-size="{e( block[ "size" ] )}">{picture}{caption}</figure>'
+		if kind == "gallery":
+			if not block[ "pictures" ]:
+				return ""
+			pictures = "".join(
+				f'<a href="/media/{e( each[ "image" ] )}"' + ( "" if each[ "alt" ] else f' aria-label="{self.w( "open_picture" )}"' ) + f'>{self.image( each[ "image" ] , each[ "alt" ] )}</a>'
+				for each in block[ "pictures" ]
+			)
+			return f'<div class="block gallery" data-columns="{e( block[ "columns" ] )}">{pictures}</div>'
+		if kind == "text":
+			return f'<div class="block post raw" data-markdown>{e( block[ "text" ] )}</div>' if block[ "text" ] else ""
+		if kind == "tags":
+			tags = self.tags( blog[ "name" ] , [ each[ "name" ] for each in blog[ "tags" ][ :20 ] ] )
+			return f'<div class="block">{tags}</div>' if tags else ""
+		if kind == "posts":
+			return f'<div class="block block-posts" data-style="{e( block[ "style" ] )}">{posts}</div>'
+		return ""
+
+	def laid_out( self , blog: dict[ str , Any ] , posts: str = "" , tagged: str = "" , article: str = "" ) -> str:
+		"""What goes in <main>. article is a post's page, which stands in for
+		the main area; tagged is the heading of a tag's page, which stands in
+		for the title block."""
+		layout = blog[ "layout" ]
+		blocks = layout[ "blocks" ]
+		if article and layout[ "post_pages" ] == "look":
+			blocks = [ block for block in blocks if block[ "type" ] == "banner" ]
+		heading = ""
+		if not article and not tagged:
+			heading = next( ( block[ "id" ] for block in blocks if block[ "type" ] == "title" ) , "" ) or next( ( block[ "id" ] for block in blocks if block[ "type" ] == "banner" and block[ "show_title" ] ) , "" )
+		areas = { area: "" for area in ( "top" , "main" , "side" , "bottom" ) }
+		instead = tagged
+		for block in blocks:
+			if tagged and block[ "type" ] == "title":
+				made , instead = instead , ""
+			else:
+				made = self.block( block , blog , not article , heading , posts )
+			areas[ block[ "area" ] ] += made
+		areas[ "main" ] = article or instead + areas[ "main" ]
+		if not article and not tagged and not heading:
+			areas[ "main" ] = f'<h1 class="hidden">{e( blog[ "title" ] or blog[ "author" ] )}</h1>' + areas[ "main" ]
+		tags = { "side": "aside" }
+		return "".join( f'<{tags.get( area , "div" )} class="area area-{area}">{made}</{tags.get( area , "div" )}>' for area , made in areas.items() if made )
+
 	def home( self , found: dict[ str , Any ] ) -> str:
 		site = found[ "site" ]
 		intro = f'<header class="intro"><h1>{e( site[ "title" ] )}</h1>' + ( f"<p>{e( site[ 'description' ] )}</p>" if site[ "description" ] else "" ) + "</header>"
@@ -161,8 +252,14 @@ class Pages:
 			about = f"<p>{e( blog[ 'description' ] )}</p>" if blog[ "description" ] else ""
 			seen = f'<p class="meta">{self.views( blog[ "views" ] )}</p>' if blog[ "views" ] is not None else ""
 			intro = f'<header class="intro"><h1>{e( title )}</h1>{about}{seen}{self.tags( blog[ "name" ] , [ each[ "name" ] for each in blog[ "tags" ][ :20 ] ] )}</header>'
+		main , banner = self.listing( found , False , path ) , ""
+		if blog[ "layout" ]:
+			main = self.laid_out( blog , posts=main , tagged=intro if tag else "" )
+			banner = next( ( block[ "image" ] for block in blog[ "layout" ][ "blocks" ] if block[ "type" ] == "banner" ) , "" )
+		else:
+			main = intro + main
 		return self.page(
-			site , f"{tag} · {title}" if tag else title , intro + self.listing( found , False , path ) ,
+			site , f"{tag} · {title}" if tag else title , main , image=banner , layout=blog[ "layout" ] ,
 			path=path , description=blog[ "description" ] , listed=found[ "page" ] == 1 and bool( found[ "posts" ] ) , feed=f"{blog_path( blog[ 'name' ] )}/feed.xml" , reads=( blog[ "name" ] or ROOT , "" ) ,
 		)
 
@@ -207,10 +304,12 @@ class Pages:
 			f'<div class="post raw" data-markdown>{e( post[ "body" ] )}</div>{self.tags( post[ "blog" ] , post[ "tags" ] )}{self.signature( post , found[ "signed" ] )}</article>'
 			+ ( f'<nav class="turn" aria-label="{self.w( "more_posts" )}">{turn}</nav>' if turn else "" )
 		)
+		if blog[ "layout" ]:
+			main = self.laid_out( blog , article=main )
 		dates = f'<meta property="article:published_time" content="{e( post[ "published_at" ] )}"><meta name="author" content="{e( post[ "author" ] )}">'
 		return self.page(
 			site , post[ "title" ] or self.words[ "untitled" ] , main ,
-			path=post_path( post ) , description=post[ "excerpt" ] , listed=post[ "listed" ] , kind="article" , image=post[ "image" ] , feed=f"{home}/feed.xml" , extra=dates , reads=( post[ "blog" ] or ROOT , post[ "link" ] ) ,
+			path=post_path( post ) , description=post[ "excerpt" ] , listed=post[ "listed" ] , kind="article" , image=post[ "image" ] , feed=f"{home}/feed.xml" , extra=dates , reads=( post[ "blog" ] or ROOT , post[ "link" ] ) , layout=blog[ "layout" ] ,
 		)
 
 	def visits( self , site: dict[ str , Any ] ) -> str:

@@ -33,6 +33,7 @@ class PostRow( Reply ):
 	id: str
 	title: str
 	excerpt: Annotated[ str , Meta( description="The start of the working copy, as plain text." ) ]
+	image: Annotated[ str , Meta( description="The file id of the first picture in the working copy, or empty." ) ]
 	tags: list[ str ]
 	visibility: Visibility
 	published: Annotated[ bool , Meta( description="False for a draft, and for a post taken down. True for one waiting for its date (scheduled)." ) ]
@@ -67,6 +68,7 @@ def _fields( post: models.Post , home: str , views: int ) -> dict[ str , Any ]:
 		"id": post.id ,
 		"title": post.title ,
 		"excerpt": post_text.excerpt( post.body ) ,
+		"image": post_text.first_image( post.body ) ,
 		"tags": post.tags ,
 		"visibility": post.visibility ,
 		"published": post.published ,

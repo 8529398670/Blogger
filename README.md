@@ -32,6 +32,20 @@ take a date, or a time after the post goes up.
   which runs every 30 seconds; until it has, an overdue post is hidden from readers.
 - A post that deleted itself can be restored for ten minutes through the API or MCP.
 
+## Layout
+
+Each author designs their own blog on the Layout screen: drag blocks (banner, title,
+pictures, galleries, text, tags, posts) between the top, main, side and bottom areas of a
+preview, and set the link color, background and font.
+
+- Changes are saved as a draft. Readers see them on Publish; until then neither the draft
+  nor its new pictures are public.
+- Post pages take the banner and look only, or everything around the main area.
+- A blog with no published layout keeps the standard page. The shared home page never changes.
+
+The rules are in `app/models/layouts.py`. `website/pages.py` and `static/js/layout.js` both
+draw the blocks, with the same `static/css/site.css`, so change the two together.
+
 ## Stats
 
 The Stats screen shows views, unique visitors and active reading time for a blog and each

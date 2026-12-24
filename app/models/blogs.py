@@ -8,6 +8,10 @@ The owner's blog may have no name (ROOT): it is then at / itself, and its posts
 at /<link>. No other blog can have the name of one of those links, nor one of
 those posts the name of a blog.
 
+Its layout (app/models/layouts.py) is two: layout is the draft the Layout
+screen saves, layout_live what readers get, and either is None while there is
+nothing of its own in it.
+
 A blog that changes its name keeps the old one, so links to it still arrive
 (find_tx), and nobody else can take it.
 """
@@ -18,9 +22,9 @@ import threading
 from dataclasses import dataclass , field
 from typing import Any
 
-from app.core.db import BUCKET_BLOGS , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
+from app.core.db import BUCKET_BLOGS , BUCKET_FILES , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
 from app.core.error_codes import CODE_CONFLICT , CODE_INVALID , Coded
-from app.models import to_iso , utc_now
+from app.models import files , images , layouts , to_iso , utc_now
 from app.models.post_text import slug_from
 from app.models.user_data import CopyOptions , IDMap , PartReport , register_user_data
 from app.models.users import User , owner_id_tx
@@ -68,6 +72,17 @@ class Blog:
 	# Whether readers see how often the blog and its posts were viewed. A post
 	# can say otherwise (posts.Post.show_views).
 	show_views: bool = True
+	layout: layouts.Layout | None = None
+	layout_live: layouts.Layout | None = None
+	layout_revision: int = 0
+
+	@property
+	def draft( self ) -> layouts.Layout:
+		return self.layout or self.live_layout
+
+	@property
+	def live_layout( self ) -> layouts.Layout:
+		return self.layout_live or layouts.standard()
 
 	def to_record( self ) -> Record:
 		return {
@@ -79,6 +94,9 @@ class Blog:
 			"old_names": self.old_names ,
 			"created_at": self.created_at ,
 			"show_views": self.show_views ,
+			"layout": self.layout ,
+			"layout_live": self.layout_live ,
+			"layout_revision": self.layout_revision ,
 		}
 
 	@classmethod
@@ -91,6 +109,9 @@ class Blog:
 			old_names=list( record.get( "old_names" ) or [] ) ,
 			created_at=record.get( "created_at" , "" ) ,
 			show_views=record.get( "show_views" , True ) ,
+			layout=record.get( "layout" ) ,
+			layout_live=record.get( "layout_live" ) ,
+			layout_revision=record.get( "layout_revision" , 0 ) ,
 		)
 
 
@@ -192,10 +213,90 @@ def save( store: Store , user_id: int , name: str | None , title: str | None , d
 	return blog
 
 
+# -- its layout ----------------------------------------------------------------
+
+
+def _check_pictures( store: Store , user_id: int , layout: layouts.Layout , known: set[ str ] ) -> None:
+	"""A picture new to the layout has to be the account's own, and a picture.
+	One already in it may have been deleted since: readers are not shown it."""
+	for image in layouts.picked_images( layout ):
+		if image in known:
+			continue
+		file = files.get_file( store , image )
+		opened = images.open_picture( store , file ) if file is not None and file.user_id == user_id else None
+		if opened is None:
+			raise Coded( 400 , CODE_INVALID , f"{image} is not one of your pictures" )
+		opened[ 1 ].close()  # type: ignore[attr-defined]
+
+
+def _layout_tx( tx: Transaction , user_id: int , expect: int | None ) -> Blog:
+	blog = ensure_tx( tx , user_id )
+	if expect is not None and expect != blog.layout_revision:
+		raise layouts.StaleError( blog.layout_revision )
+	return blog
+
+
+def save_layout( store: Store , user_id: int , expect: int , layout: Any ) -> Blog:
+	"""The draft. Readers see none of it until publish_layout."""
+	wanted = layouts.clean( layout )
+	with store.reading() as tx:
+		record = tx.get( BUCKET_BLOGS , user_id )
+	known = set( layouts.picked_images( Blog.from_record( record ).draft ) ) if record is not None else set()
+	_check_pictures( store , user_id , wanted , known )
+	with store.transaction() as tx:
+		blog = _layout_tx( tx , user_id , expect )
+		blog.layout = None if wanted == blog.live_layout else wanted
+		blog.layout_revision += 1
+		tx.put( BUCKET_BLOGS , user_id , blog.to_record() )
+	return blog
+
+
+def publish_layout( store: Store , user_id: int , expect: int | None = None ) -> Blog:
+	"""Make the draft what readers get."""
+	with store.transaction() as tx:
+		blog = _layout_tx( tx , user_id , expect )
+		blog.layout_live = None if blog.draft == layouts.standard() else blog.draft
+		blog.layout = None
+		blog.layout_revision += 1
+		tx.put( BUCKET_BLOGS , user_id , blog.to_record() )
+	changed()
+	return blog
+
+
+def revert_layout( store: Store , user_id: int , expect: int | None = None ) -> Blog:
+	"""Throw away the draft for what readers see."""
+	with store.transaction() as tx:
+		blog = _layout_tx( tx , user_id , expect )
+		blog.layout = None
+		blog.layout_revision += 1
+		tx.put( BUCKET_BLOGS , user_id , blog.to_record() )
+	return blog
+
+
 # -- an account's copy, and its move to another instance -----------------------
 
 
-def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] ) -> PartReport:
+def _layout_copy( tx: Transaction , to_user: User , layout: Any , ids: IDMap ) -> layouts.Layout | None:
+	"""A layout with its pictures pointed at to_user's copies (the files part
+	runs first). One with no copy is left out."""
+	from app.models.transfer import BadBundleError
+
+	if layout is None:
+		return None
+	try:
+		wanted = layouts.clean( layout )
+	except Coded:
+		raise BadBundleError( "a blog's layout is not one" ) from None
+
+	def theirs( image: str ) -> str:
+		copy = str( ids.get( "files" , image , "" ) or "" )
+		record = tx.get( BUCKET_FILES , copy ) if copy else None
+		return copy if record is not None and record[ "user_id" ] == to_user.id else ""
+
+	return layouts.replace_images( wanted , theirs )
+
+
+def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] , ids: IDMap ) -> PartReport:
 	"""The source's blog made to_user's, unless they have one: theirs stays."""
 	report = PartReport()
 	if tx.get( BUCKET_BLOGS , to_user.id ) is not None:
@@ -209,6 +310,8 @@ def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] ) -> PartR
 		description=description[ :DESCRIPTION_MAX ] ,
 		created_at=to_iso( utc_now() ) or "" ,
 		show_views=record.get( "show_views" , True ) is not False ,
+		layout=_layout_copy( tx , to_user , record.get( "layout" ) , ids ) ,
+		layout_live=_layout_copy( tx , to_user , record.get( "layout_live" ) , ids ) ,
 	)
 	tx.put( BUCKET_BLOGS , to_user.id , made.to_record() )
 	tx.after_commit( changed )
@@ -218,7 +321,7 @@ def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] ) -> PartR
 
 def _copy( tx: Transaction , from_user: User , to_user: User , ids: IDMap , options: CopyOptions ) -> PartReport:
 	record = tx.get( BUCKET_BLOGS , from_user.id )
-	return PartReport() if record is None else _add( tx , to_user , record )
+	return PartReport() if record is None else _add( tx , to_user , record , ids )
 
 
 def _export( tx: Transaction , user: User , out: Any ) -> None:
@@ -230,7 +333,7 @@ def _export( tx: Transaction , user: User , out: Any ) -> None:
 def _import( tx: Transaction , user: User , reader: Any , ids: IDMap , options: CopyOptions ) -> PartReport:
 	total = PartReport()
 	for record in reader:
-		report = _add( tx , user , record )
+		report = _add( tx , user , record , ids )
 		total.copied += report.copied
 		total.skipped += report.skipped
 	return total

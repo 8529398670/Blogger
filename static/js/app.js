@@ -330,6 +330,7 @@ const App = {
 			Stats.init( me );
 			loading.push( Pgp.init( me ) );
 			Write.init();
+			Layout.init();
 		}
 
 		if ( this.isAdmin( me ) && !inControl ) {

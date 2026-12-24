@@ -721,6 +721,211 @@
           }
         ]
       },
+      "Layout": {
+        "description": "What a blog's page is made of. Blocks are shown area by area, in the order given.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "properties": {
+                "align": {
+                  "default": "left",
+                  "description": "title: where its words go.",
+                  "enum": [
+                    "left",
+                    "center"
+                  ],
+                  "type": "string"
+                },
+                "alt": {
+                  "description": "banner, title, image: What the picture shows, for someone who cannot see it.",
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                "area": {
+                  "default": "main",
+                  "description": "A banner is always in top, the posts always in main.",
+                  "enum": [
+                    "top",
+                    "main",
+                    "side",
+                    "bottom"
+                  ],
+                  "type": "string"
+                },
+                "caption": {
+                  "description": "image: words under the picture.",
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "columns": {
+                  "default": 3,
+                  "description": "gallery: how many side by side.",
+                  "enum": [
+                    2,
+                    3,
+                    4
+                  ],
+                  "type": "integer"
+                },
+                "focus": {
+                  "default": "center",
+                  "description": "banner: which part of the picture stays in view when it is cut.",
+                  "enum": [
+                    "top",
+                    "center",
+                    "bottom"
+                  ],
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Your own name for it, unlike the others': 1-32 letters, digits, dashes and underscores.",
+                  "type": "string"
+                },
+                "image": {
+                  "description": "banner, title, image: The file id of one of your uploaded pictures, or empty. In a title it is a small profile picture.",
+                  "type": "string"
+                },
+                "link": {
+                  "description": "image: an https:// or http:// address the picture leads to.",
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "pictures": {
+                  "description": "gallery: its pictures, in order.",
+                  "items": {
+                    "properties": {
+                      "alt": {
+                        "description": "What the picture shows, for someone who cannot see it.",
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      "image": {
+                        "description": "The file id of one of your uploaded pictures, or empty.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 24,
+                  "type": "array"
+                },
+                "show_description": {
+                  "default": true,
+                  "description": "title: show the blog's description under it.",
+                  "type": "boolean"
+                },
+                "show_title": {
+                  "description": "banner: put the blog's title on it.",
+                  "type": "boolean"
+                },
+                "size": {
+                  "description": "banner: its height. image: its width. Empty is medium for a banner and large for an image.",
+                  "enum": [
+                    "",
+                    "small",
+                    "medium",
+                    "large"
+                  ],
+                  "type": "string"
+                },
+                "style": {
+                  "default": "list",
+                  "description": "posts: a list, a grid of cards, or a large picture above each.",
+                  "enum": [
+                    "list",
+                    "grid",
+                    "large"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "description": "text: Markdown, drawn like a post.",
+                  "maxLength": 10000,
+                  "type": "string"
+                },
+                "type": {
+                  "description": "posts is there exactly once; banner, title and tags at most once.",
+                  "enum": [
+                    "banner",
+                    "title",
+                    "image",
+                    "gallery",
+                    "text",
+                    "tags",
+                    "posts"
+                  ],
+                  "type": "string"
+                },
+                "wide": {
+                  "default": true,
+                  "description": "banner: as wide as the window, not the page.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ],
+              "type": "object"
+            },
+            "maxItems": 40,
+            "type": "array"
+          },
+          "look": {
+            "properties": {
+              "accent": {
+                "description": "The color of links, like #1f5fd6. Empty is the site's own.",
+                "type": "string"
+              },
+              "backdrop": {
+                "description": "A picture behind the page. The file id of one of your uploaded pictures, or empty.",
+                "type": "string"
+              },
+              "background": {
+                "description": "The page's color, like #f3efe9, made lighter or darker as needed to keep the words readable. Empty is the site's own.",
+                "type": "string"
+              },
+              "font": {
+                "description": "Empty is the site's own.",
+                "enum": [
+                  "",
+                  "serif",
+                  "sans",
+                  "rounded",
+                  "mono"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "post_pages": {
+            "default": "look",
+            "description": "What the page of a single post takes: the banner and the look, or also the top, side and bottom areas.",
+            "enum": [
+              "look",
+              "whole"
+            ],
+            "type": "string"
+          },
+          "side": {
+            "default": "right",
+            "description": "Where the side area is. It is not there while it has no blocks.",
+            "enum": [
+              "right",
+              "left"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocks"
+        ],
+        "type": "object"
+      },
       "LogDay": {
         "properties": {
           "date": {
@@ -1537,6 +1742,10 @@
           "id": {
             "type": "string"
           },
+          "image": {
+            "description": "The file id of the first picture in the working copy, or empty.",
+            "type": "string"
+          },
           "link": {
             "description": "The last part of its address. Empty until it has one; a private post has none.",
             "type": "string"
@@ -1630,6 +1839,7 @@
           "delete_at",
           "excerpt",
           "id",
+          "image",
           "link",
           "link_chosen",
           "opens_at",
@@ -1703,6 +1913,10 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "image": {
+            "description": "The file id of the first picture in the working copy, or empty.",
             "type": "string"
           },
           "link": {
@@ -1797,6 +2011,7 @@
           "delete_at",
           "excerpt",
           "id",
+          "image",
           "link",
           "link_chosen",
           "opens_at",
@@ -9595,6 +9810,380 @@
           }
         ],
         "summary": "Change your blog",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/api/blog/layout": {
+      "get": {
+        "description": "The blocks your blog's page is made of, and its look: the draft, which readers do not see until it is published.",
+        "operationId": "get_api_blog_layout",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "changed": {
+                      "description": "Whether the draft has something readers do not see yet.",
+                      "type": "boolean"
+                    },
+                    "custom": {
+                      "description": "Whether readers see a layout of your own, rather than the standard one.",
+                      "type": "boolean"
+                    },
+                    "layout": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The draft, which may be ahead of what readers see (changed)."
+                    },
+                    "revision": {
+                      "description": "Goes up with every change. Send it back when saving.",
+                      "type": "integer"
+                    },
+                    "standard": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The standard layout, to start over from."
+                    }
+                  },
+                  "required": [
+                    "changed",
+                    "custom",
+                    "layout",
+                    "revision",
+                    "standard"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Your blog's layout",
+        "tags": [
+          "Blog"
+        ]
+      },
+      "post": {
+        "description": "Replaces the draft. Readers see none of it until it is published.",
+        "operationId": "post_api_blog_layout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "layout": {
+                    "$ref": "#/components/schemas/Layout",
+                    "description": "All of it: this replaces the draft."
+                  },
+                  "revision": {
+                    "description": "The revision you read. Answers 409, with the current one, if the layout changed since.",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "layout",
+                  "revision"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "changed": {
+                      "description": "Whether the draft has something readers do not see yet.",
+                      "type": "boolean"
+                    },
+                    "custom": {
+                      "description": "Whether readers see a layout of your own, rather than the standard one.",
+                      "type": "boolean"
+                    },
+                    "layout": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The draft, which may be ahead of what readers see (changed)."
+                    },
+                    "revision": {
+                      "description": "Goes up with every change. Send it back when saving.",
+                      "type": "integer"
+                    },
+                    "standard": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The standard layout, to start over from."
+                    }
+                  },
+                  "required": [
+                    "changed",
+                    "custom",
+                    "layout",
+                    "revision",
+                    "standard"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Save your blog's layout",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/api/blog/layout/publish": {
+      "post": {
+        "description": "Makes the draft what readers see. Its pictures can then be seen by anyone.",
+        "operationId": "post_api_blog_layout_publish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "revision": {
+                    "description": "The revision you read. Answers 409, with the current one, if the layout changed since.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "changed": {
+                      "description": "Whether the draft has something readers do not see yet.",
+                      "type": "boolean"
+                    },
+                    "custom": {
+                      "description": "Whether readers see a layout of your own, rather than the standard one.",
+                      "type": "boolean"
+                    },
+                    "layout": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The draft, which may be ahead of what readers see (changed)."
+                    },
+                    "revision": {
+                      "description": "Goes up with every change. Send it back when saving.",
+                      "type": "integer"
+                    },
+                    "standard": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The standard layout, to start over from."
+                    }
+                  },
+                  "required": [
+                    "changed",
+                    "custom",
+                    "layout",
+                    "revision",
+                    "standard"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Publish your blog's layout",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/api/blog/layout/revert": {
+      "post": {
+        "description": "Puts the draft back to what readers see.",
+        "operationId": "post_api_blog_layout_revert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "revision": {
+                    "description": "The revision you read. Answers 409, with the current one, if the layout changed since.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "changed": {
+                      "description": "Whether the draft has something readers do not see yet.",
+                      "type": "boolean"
+                    },
+                    "custom": {
+                      "description": "Whether readers see a layout of your own, rather than the standard one.",
+                      "type": "boolean"
+                    },
+                    "layout": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The draft, which may be ahead of what readers see (changed)."
+                    },
+                    "revision": {
+                      "description": "Goes up with every change. Send it back when saving.",
+                      "type": "integer"
+                    },
+                    "standard": {
+                      "$ref": "#/components/schemas/Layout",
+                      "description": "The standard layout, to start over from."
+                    }
+                  },
+                  "required": [
+                    "changed",
+                    "custom",
+                    "layout",
+                    "revision",
+                    "standard"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Drop unpublished layout changes",
         "tags": [
           "Blog"
         ]

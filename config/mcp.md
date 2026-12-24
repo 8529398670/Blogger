@@ -73,6 +73,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`files_restore_bulk`](#files_restore_bulk) | [`POST /api/bulk/files/restore`](api.md#post-apibulkfilesrestore) | any key | Restore a deleted file, for many at once |
 | [`files_start_upload`](#files_start_upload) | [`POST /api/files`](api.md#post-apifiles) | any key | Start uploading a file |
 | [`get_blog`](#get_blog) | [`GET /api/blog`](api.md#get-apiblog) | any key | Your blog |
+| [`get_blog_layout`](#get_blog_layout) | [`GET /api/blog/layout`](api.md#get-apibloglayout) | any key | Your blog's layout |
 | [`get_pgp_key`](#get_pgp_key) | [`GET /api/pgp-key`](api.md#get-apipgp-key) | any key | Your signing key |
 | [`get_post`](#get_post) | [`GET /api/posts/{post_id}`](api.md#get-apipostspost_id) | any key | One of your posts |
 | [`get_post_signing_text`](#get_post_signing_text) | [`GET /api/posts/{post_id}/signing-text`](api.md#get-apipostspost_idsigning-text) | any key | What a post's signature is of |
@@ -85,14 +86,17 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`list_team`](#list_team) | [`GET /api/team`](api.md#get-apiteam) | any key | List team |
 | [`mint_api_key`](#mint_api_key) | [`POST /api/keys/self/mint`](api.md#post-apikeysselfmint) | any key | Make a short-lived key for an agent |
 | [`my_storage`](#my_storage) | [`GET /api/account/storage`](api.md#get-apiaccountstorage) | any key | Your storage |
+| [`publish_blog_layout`](#publish_blog_layout) | [`POST /api/blog/layout/publish`](api.md#post-apibloglayoutpublish) | any key | Publish your blog's layout |
 | [`publish_post`](#publish_post) | [`POST /api/posts/{post_id}/publish`](api.md#post-apipostspost_idpublish) | any key | Publish a post, or its latest edits |
 | [`rename_account`](#rename_account) | [`POST /api/account/rename`](api.md#post-apiaccountrename) | any key | Rename your account |
 | [`restore_post`](#restore_post) | [`POST /api/posts/{post_id}/restore`](api.md#post-apipostspost_idrestore) | any key | Restore a deleted post |
 | [`restore_post_bulk`](#restore_post_bulk) | [`POST /api/bulk/posts/restore`](api.md#post-apibulkpostsrestore) | any key | Restore a deleted post, for many at once |
+| [`revert_blog_layout`](#revert_blog_layout) | [`POST /api/blog/layout/revert`](api.md#post-apibloglayoutrevert) | any key | Drop unpublished layout changes |
 | [`revert_post`](#revert_post) | [`POST /api/posts/{post_id}/revert`](api.md#post-apipostspost_idrevert) | any key | Drop unpublished edits |
 | [`revoke_my_other_sessions`](#revoke_my_other_sessions) | [`POST /api/account/sessions/revoke-others`](api.md#post-apiaccountsessionsrevoke-others) | any key | Sign out all your devices |
 | [`revoke_my_session`](#revoke_my_session) | [`POST /api/account/sessions/{session_id}/revoke`](api.md#post-apiaccountsessionssession_idrevoke) | any key | Sign out one of your devices |
 | [`revoke_my_session_bulk`](#revoke_my_session_bulk) | [`POST /api/bulk/account/sessions/revoke`](api.md#post-apibulkaccountsessionsrevoke) | any key | Sign out one of your devices, for many at once |
+| [`save_blog_layout`](#save_blog_layout) | [`POST /api/blog/layout`](api.md#post-apibloglayout) | any key | Save your blog's layout |
 | [`save_post`](#save_post) | [`POST /api/posts/{post_id}/save`](api.md#post-apipostspost_idsave) | any key | Save a post's working copy |
 | [`set_post_link`](#set_post_link) | [`POST /api/posts/{post_id}/link`](api.md#post-apipostspost_idlink) | any key | Set a post's link |
 | [`set_post_show_views`](#set_post_show_views) | [`POST /api/posts/{post_id}/views`](api.md#post-apipostspost_idviews) | any key | Show or hide a post's view count |
@@ -1225,6 +1229,21 @@ Your blog's name, title, description, address, and whether readers see view coun
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 
+## get_blog_layout
+
+The blocks your blog's page is made of, and its look: the draft, which readers do not see until it is published.
+
+|  |  |
+|---|---|
+| Route | [`GET /api/blog/layout`](api.md#get-apibloglayout) |
+| Read only | yes |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+
 ## get_pgp_key
 
 The public half of the PGP key your posts are signed with.
@@ -1428,6 +1447,22 @@ How many bytes your files use, and your quota (files.quota_bytes_per_user, alway
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 
+## publish_blog_layout
+
+Makes the draft what readers see. Its pictures can then be seen by anyone.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/blog/layout/publish`](api.md#post-apibloglayoutpublish) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `revision` | integer or null | no |  | The revision you read. Answers 409, with the current one, if the layout changed since. |
+
 ## publish_post
 
 Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read.
@@ -1500,6 +1535,22 @@ Runs restore_post once per item: items holds each call's arguments, shared the a
 | `items[].post_id` | string | yes |  | The post's id, from GET /api/posts (list_posts over MCP). |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
 
+## revert_blog_layout
+
+Puts the draft back to what readers see.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/blog/layout/revert`](api.md#post-apibloglayoutrevert) |
+| Read only | no |
+| Destructive | yes |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `revision` | integer or null | no |  | The revision you read. Answers 409, with the current one, if the layout changed since. |
+
 ## revert_post
 
 Puts the working copy back to what readers see.
@@ -1565,6 +1616,50 @@ Runs revoke_my_session once per item: items holds each call's arguments, shared 
 | `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
 | `items[].session_id` | string | yes |  | The device's id, from GET /api/account/sessions or GET /api/admin/users/{user_id}/sessions (list_my_sessions or admin_list_user_sessions over MCP). |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+## save_blog_layout
+
+Replaces the draft. Readers see none of it until it is published.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/blog/layout`](api.md#post-apibloglayout) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `layout` | object | yes |  | All of it: this replaces the draft. |
+| `layout.blocks` | array of object | yes |  |  |
+| `layout.blocks[].align` | string | no | one of `left`, `center`; default `left` | title: where its words go. |
+| `layout.blocks[].alt` | string | no | at most 300 characters | banner, title, image: What the picture shows, for someone who cannot see it. |
+| `layout.blocks[].area` | string | no | one of `top`, `main`, `side`, `bottom`; default `main` | A banner is always in top, the posts always in main. |
+| `layout.blocks[].caption` | string | no | at most 500 characters | image: words under the picture. |
+| `layout.blocks[].columns` | integer | no | one of `2`, `3`, `4`; default `3` | gallery: how many side by side. |
+| `layout.blocks[].focus` | string | no | one of `top`, `center`, `bottom`; default `center` | banner: which part of the picture stays in view when it is cut. |
+| `layout.blocks[].id` | string | yes |  | Your own name for it, unlike the others': 1-32 letters, digits, dashes and underscores. |
+| `layout.blocks[].image` | string | no |  | banner, title, image: The file id of one of your uploaded pictures, or empty. In a title it is a small profile picture. |
+| `layout.blocks[].link` | string | no | at most 1000 characters | image: an https:// or http:// address the picture leads to. |
+| `layout.blocks[].pictures` | array of object | no |  | gallery: its pictures, in order. |
+| `layout.blocks[].pictures[].alt` | string | no | at most 300 characters | What the picture shows, for someone who cannot see it. |
+| `layout.blocks[].pictures[].image` | string | yes |  | The file id of one of your uploaded pictures, or empty. |
+| `layout.blocks[].show_description` | boolean | no | default `true` | title: show the blog's description under it. |
+| `layout.blocks[].show_title` | boolean | no |  | banner: put the blog's title on it. |
+| `layout.blocks[].size` | string | no | one of ``, `small`, `medium`, `large` | banner: its height. image: its width. Empty is medium for a banner and large for an image. |
+| `layout.blocks[].style` | string | no | one of `list`, `grid`, `large`; default `list` | posts: a list, a grid of cards, or a large picture above each. |
+| `layout.blocks[].text` | string | no | at most 10000 characters | text: Markdown, drawn like a post. |
+| `layout.blocks[].type` | string | yes | one of `banner`, `title`, `image`, `gallery`, `text`, `tags`, `posts` | posts is there exactly once; banner, title and tags at most once. |
+| `layout.blocks[].wide` | boolean | no | default `true` | banner: as wide as the window, not the page. |
+| `layout.look` | object | no |  |  |
+| `layout.look.accent` | string | no |  | The color of links, like #1f5fd6. Empty is the site's own. |
+| `layout.look.backdrop` | string | no |  | A picture behind the page. The file id of one of your uploaded pictures, or empty. |
+| `layout.look.background` | string | no |  | The page's color, like #f3efe9, made lighter or darker as needed to keep the words readable. Empty is the site's own. |
+| `layout.look.font` | string | no | one of ``, `serif`, `sans`, `rounded`, `mono` | Empty is the site's own. |
+| `layout.post_pages` | string | no | one of `look`, `whole`; default `look` | What the page of a single post takes: the banner and the look, or also the top, side and bottom areas. |
+| `layout.side` | string | no | one of `right`, `left`; default `right` | Where the side area is. It is not there while it has no blocks. |
+| `revision` | integer | yes |  | The revision you read. Answers 409, with the current one, if the layout changed since. |
 
 ## save_post
 

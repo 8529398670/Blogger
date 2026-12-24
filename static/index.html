@@ -71,6 +71,7 @@
 					<a class="nav-link" href="/posts" data-nav="posts"><i class="bi bi-journal-richtext" aria-hidden="true"></i><span data-i18n="nav.posts"></span></a>
 					<a class="nav-link" href="/stats" data-nav="stats"><i class="bi bi-bar-chart" aria-hidden="true"></i><span data-i18n="nav.stats"></span></a>
 					<a class="nav-link" href="/blog-settings" data-nav="blog"><i class="bi bi-gear" aria-hidden="true"></i><span data-i18n="nav.blog"></span></a>
+					<a class="nav-link" href="/layout" data-nav="layout"><i class="bi bi-columns-gap" aria-hidden="true"></i><span data-i18n="nav.layout"></span></a>
 					<!-- Account: its second line names who is signed in (App.labelAccount). -->
 					<a class="nav-link" href="/account" data-nav="account"><i class="bi bi-person-circle" aria-hidden="true"></i><span class="nav-link-text"><span data-i18n="nav.account"></span><span id="sidebar-user" class="nav-link-sub"></span></span></a>
 					<a class="nav-link" href="/appearance" data-nav="appearance" data-write><i class="bi bi-palette" aria-hidden="true"></i><span data-i18n="nav.appearance"></span></a>
@@ -617,6 +618,80 @@
 							</div>
 						</div>
 					</section>
+				</section>
+
+				<!-- The settings are made by layout.js, for the block that is picked. -->
+				<section class="view view-full" data-view="layout" data-path="/layout" id="layout-panel" hidden>
+					<div class="d-flex flex-wrap align-items-center gap-2">
+						<span id="layout-ahead" class="badge text-bg-warning" data-i18n="layout.ahead" hidden></span>
+						<span id="layout-status" class="small text-body-secondary" role="status"></span>
+						<div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
+							<button id="layout-restart" type="button" class="btn btn-sm btn-outline-secondary" data-write data-i18n="layout.restart"></button>
+							<button id="layout-discard" type="button" class="btn btn-sm btn-outline-secondary" data-write data-i18n="layout.discard" hidden></button>
+							<a id="layout-view" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" data-i18n="posts.view_blog" hidden></a>
+							<button id="layout-publish" type="button" class="btn btn-sm btn-primary" data-write data-i18n="write.publish"></button>
+						</div>
+					</div>
+					<div id="layout-conflict" class="alert alert-warning mb-0" role="alert" hidden>
+						<p class="mb-2" data-i18n="layout.conflict"></p>
+						<div class="d-flex flex-wrap gap-2">
+							<button id="layout-theirs" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.conflict_theirs"></button>
+							<button id="layout-mine" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.conflict_mine"></button>
+						</div>
+					</div>
+					<div class="row g-3">
+						<div class="col-12 col-lg-8">
+							<section class="card">
+								<div class="card-body">
+									<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+										<p class="small text-body-secondary mb-0 me-auto" data-i18n="layout.preview_help"></p>
+										<div class="btn-group btn-group-sm" role="group" data-i18n-attr="aria-label:layout.width_group">
+								<input type="radio" class="btn-check" name="layout-width" id="layout-width-desktop" value="desktop" autocomplete="off" checked />
+								<label class="btn btn-outline-secondary d-inline-flex align-items-center" for="layout-width-desktop" data-i18n-attr="aria-label:layout.desktop,title:layout.desktop"><i class="bi bi-display" aria-hidden="true"></i></label>
+								<input type="radio" class="btn-check" name="layout-width" id="layout-width-phone" value="phone" autocomplete="off" />
+								<label class="btn btn-outline-secondary d-inline-flex align-items-center" for="layout-width-phone" data-i18n-attr="aria-label:layout.phone,title:layout.phone"><i class="bi bi-phone" aria-hidden="true"></i></label>
+										</div>
+										<div class="btn-group btn-group-sm" role="group" data-i18n-attr="aria-label:layout.shade_group">
+								<input type="radio" class="btn-check" name="layout-shade" id="layout-shade-light" value="light" autocomplete="off" checked />
+								<label class="btn btn-outline-secondary d-inline-flex align-items-center" for="layout-shade-light" data-i18n-attr="aria-label:layout.light,title:layout.light"><i class="bi bi-sun" aria-hidden="true"></i></label>
+								<input type="radio" class="btn-check" name="layout-shade" id="layout-shade-dark" value="dark" autocomplete="off" />
+								<label class="btn btn-outline-secondary d-inline-flex align-items-center" for="layout-shade-dark" data-i18n-attr="aria-label:layout.dark,title:layout.dark"><i class="bi bi-moon" aria-hidden="true"></i></label>
+										</div>
+									</div>
+									<div id="layout-frame" class="layout-frame"><div id="layout-preview" data-theme="light" role="group" data-i18n-attr="aria-label:layout.preview"></div></div>
+								</div>
+							</section>
+						</div>
+						<div class="col-12 col-lg-4">
+							<div id="layout-settings" class="layout-settings vstack gap-3">
+								<section id="layout-block" class="card" hidden>
+									<div class="card-body">
+										<h3 id="layout-block-heading" class="card-title"></h3>
+										<div id="layout-block-fields" class="vstack gap-3"></div>
+									</div>
+								</section>
+								<section class="card" data-write>
+									<div class="card-body">
+										<h3 class="card-title" data-i18n="layout.add_heading"></h3>
+										<label for="layout-add-area" class="form-label" data-i18n="layout.add_area"></label>
+										<select id="layout-add-area" class="form-select mb-3">
+											<option value="top" data-i18n="layout.area_top"></option>
+											<option value="main" data-i18n="layout.area_main" selected></option>
+											<option value="side" data-i18n="layout.area_side"></option>
+											<option value="bottom" data-i18n="layout.area_bottom"></option>
+										</select>
+										<div id="layout-add" class="d-flex flex-wrap gap-2"></div>
+									</div>
+								</section>
+								<section class="card">
+									<div class="card-body">
+										<h3 class="card-title" data-i18n="layout.look_heading"></h3>
+										<div id="layout-look" class="vstack gap-3"></div>
+									</div>
+								</section>
+							</div>
+						</div>
+					</div>
 				</section>
 
 				<section class="view" data-view="account" data-path="/account" id="account-panel">
@@ -1872,6 +1947,7 @@
 	<script src="/js/timing.js"></script>
 	<script src="/js/write.js"></script>
 	<script src="/js/blog.js"></script>
+	<script src="/js/layout.js"></script>
 	<script src="/js/stats.js"></script>
 	<script src="/js/about.js"></script>
 	<script src="/js/join.js"></script>

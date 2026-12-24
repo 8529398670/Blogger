@@ -553,6 +553,10 @@ Text, as `image/*`.
 |---|---|---|---|
 | GET | [`/api/blog`](#get-apiblog) | Your blog | browser session or API key, anyone signed in |
 | POST | [`/api/blog`](#post-apiblog) | Change your blog | browser session or API key, anyone signed in |
+| GET | [`/api/blog/layout`](#get-apibloglayout) | Your blog's layout | browser session or API key, anyone signed in |
+| POST | [`/api/blog/layout`](#post-apibloglayout) | Save your blog's layout | browser session or API key, anyone signed in |
+| POST | [`/api/blog/layout/publish`](#post-apibloglayoutpublish) | Publish your blog's layout | browser session or API key, anyone signed in |
+| POST | [`/api/blog/layout/revert`](#post-apibloglayoutrevert) | Drop unpublished layout changes | browser session or API key, anyone signed in |
 | GET | [`/api/pgp-key`](#get-apipgp-key) | Your signing key | browser session or API key, anyone signed in |
 | POST | [`/api/pgp-key`](#post-apipgp-key) | Set your signing key | browser session only, anyone signed in |
 | POST | [`/api/pgp-key/delete`](#post-apipgp-keydelete) | Remove your signing key | browser session only, anyone signed in |
@@ -616,6 +620,116 @@ Set your blog's name, title or description, or whether readers see view counts. 
 | `site_url` | string | yes |  | The public site's own address. Empty when the instance has none. |
 | `title` | string | yes |  |  |
 | `url` | string | yes |  | Where readers find it. Empty when the instance has no public site. |
+
+### GET /api/blog/layout
+
+Your blog's layout
+
+The blocks your blog's page is made of, and its look: the draft, which readers do not see until it is published.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_blog_layout`](mcp.md#get_blog_layout) |
+| Errors | 401, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `changed` | boolean | yes |  | Whether the draft has something readers do not see yet. |
+| `custom` | boolean | yes |  | Whether readers see a layout of your own, rather than the standard one. |
+| `layout` | [`Layout`](#layout) | yes |  | The draft, which may be ahead of what readers see (changed). |
+| `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
+| `standard` | [`Layout`](#layout) | yes |  | The standard layout, to start over from. |
+
+### POST /api/blog/layout
+
+Save your blog's layout
+
+Replaces the draft. Readers see none of it until it is published.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`save_blog_layout`](mcp.md#save_blog_layout) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `layout` | [`Layout`](#layout) | yes |  | All of it: this replaces the draft. |
+| `revision` | integer | yes |  | The revision you read. Answers 409, with the current one, if the layout changed since. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `changed` | boolean | yes |  | Whether the draft has something readers do not see yet. |
+| `custom` | boolean | yes |  | Whether readers see a layout of your own, rather than the standard one. |
+| `layout` | [`Layout`](#layout) | yes |  | The draft, which may be ahead of what readers see (changed). |
+| `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
+| `standard` | [`Layout`](#layout) | yes |  | The standard layout, to start over from. |
+
+### POST /api/blog/layout/publish
+
+Publish your blog's layout
+
+Makes the draft what readers see. Its pictures can then be seen by anyone.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`publish_blog_layout`](mcp.md#publish_blog_layout) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `revision` | integer or null | no |  | The revision you read. Answers 409, with the current one, if the layout changed since. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `changed` | boolean | yes |  | Whether the draft has something readers do not see yet. |
+| `custom` | boolean | yes |  | Whether readers see a layout of your own, rather than the standard one. |
+| `layout` | [`Layout`](#layout) | yes |  | The draft, which may be ahead of what readers see (changed). |
+| `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
+| `standard` | [`Layout`](#layout) | yes |  | The standard layout, to start over from. |
+
+### POST /api/blog/layout/revert
+
+Drop unpublished layout changes
+
+Puts the draft back to what readers see.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`revert_blog_layout`](mcp.md#revert_blog_layout) |
+| Errors | 400, 401, 403, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `revision` | integer or null | no |  | The revision you read. Answers 409, with the current one, if the layout changed since. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `changed` | boolean | yes |  | Whether the draft has something readers do not see yet. |
+| `custom` | boolean | yes |  | Whether readers see a layout of your own, rather than the standard one. |
+| `layout` | [`Layout`](#layout) | yes |  | The draft, which may be ahead of what readers see (changed). |
+| `revision` | integer | yes |  | Goes up with every change. Send it back when saving. |
+| `standard` | [`Layout`](#layout) | yes |  | The standard layout, to start over from. |
 
 ### GET /api/pgp-key
 
@@ -5754,6 +5868,38 @@ One of these:
 | `challenge` | string | yes |  |  |
 | `two_factor` | boolean | yes |  |  |
 
+### Layout
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `blocks` | array of object | yes |  |  |
+| `blocks[].align` | string | no | one of `left`, `center`; default `left` | title: where its words go. |
+| `blocks[].alt` | string | no | at most 300 characters | banner, title, image: What the picture shows, for someone who cannot see it. |
+| `blocks[].area` | string | no | one of `top`, `main`, `side`, `bottom`; default `main` | A banner is always in top, the posts always in main. |
+| `blocks[].caption` | string | no | at most 500 characters | image: words under the picture. |
+| `blocks[].columns` | integer | no | one of `2`, `3`, `4`; default `3` | gallery: how many side by side. |
+| `blocks[].focus` | string | no | one of `top`, `center`, `bottom`; default `center` | banner: which part of the picture stays in view when it is cut. |
+| `blocks[].id` | string | yes |  | Your own name for it, unlike the others': 1-32 letters, digits, dashes and underscores. |
+| `blocks[].image` | string | no |  | banner, title, image: The file id of one of your uploaded pictures, or empty. In a title it is a small profile picture. |
+| `blocks[].link` | string | no | at most 1000 characters | image: an https:// or http:// address the picture leads to. |
+| `blocks[].pictures` | array of object | no |  | gallery: its pictures, in order. |
+| `blocks[].pictures[].alt` | string | no | at most 300 characters | What the picture shows, for someone who cannot see it. |
+| `blocks[].pictures[].image` | string | yes |  | The file id of one of your uploaded pictures, or empty. |
+| `blocks[].show_description` | boolean | no | default `true` | title: show the blog's description under it. |
+| `blocks[].show_title` | boolean | no |  | banner: put the blog's title on it. |
+| `blocks[].size` | string | no | one of ``, `small`, `medium`, `large` | banner: its height. image: its width. Empty is medium for a banner and large for an image. |
+| `blocks[].style` | string | no | one of `list`, `grid`, `large`; default `list` | posts: a list, a grid of cards, or a large picture above each. |
+| `blocks[].text` | string | no | at most 10000 characters | text: Markdown, drawn like a post. |
+| `blocks[].type` | string | yes | one of `banner`, `title`, `image`, `gallery`, `text`, `tags`, `posts` | posts is there exactly once; banner, title and tags at most once. |
+| `blocks[].wide` | boolean | no | default `true` | banner: as wide as the window, not the page. |
+| `look` | object | no |  |  |
+| `look.accent` | string | no |  | The color of links, like #1f5fd6. Empty is the site's own. |
+| `look.backdrop` | string | no |  | A picture behind the page. The file id of one of your uploaded pictures, or empty. |
+| `look.background` | string | no |  | The page's color, like #f3efe9, made lighter or darker as needed to keep the words readable. Empty is the site's own. |
+| `look.font` | string | no | one of ``, `serif`, `sans`, `rounded`, `mono` | Empty is the site's own. |
+| `post_pages` | string | no | one of `look`, `whole`; default `look` | What the page of a single post takes: the banner and the look, or also the top, side and bottom areas. |
+| `side` | string | no | one of `right`, `left`; default `right` | Where the side area is. It is not there while it has no blocks. |
+
 ### LogDay
 
 | Field | Type | Required | Limits | Description |
@@ -5943,6 +6089,7 @@ One of these:
 | `delete_at` | string (date-time) or null | yes |  | When it deletes itself. |
 | `excerpt` | string | yes |  | The start of the working copy, as plain text. |
 | `id` | string | yes |  |  |
+| `image` | string | yes |  | The file id of the first picture in the working copy, or empty. |
 | `link` | string | yes |  | The last part of its address. Empty until it has one; a private post has none. |
 | `link_chosen` | boolean | yes |  | Whether you set the link yourself. |
 | `opens_at` | string (date-time) or null | yes |  | When readers get it. null when it did not wait. |
@@ -5973,6 +6120,7 @@ One of these:
 | `delete_at` | string (date-time) or null | yes |  | When it deletes itself. |
 | `excerpt` | string | yes |  | The start of the working copy, as plain text. |
 | `id` | string | yes |  |  |
+| `image` | string | yes |  | The file id of the first picture in the working copy, or empty. |
 | `link` | string | yes |  | The last part of its address. Empty until it has one; a private post has none. |
 | `link_chosen` | boolean | yes |  | Whether you set the link yourself. |
 | `opens_at` | string (date-time) or null | yes |  | When readers get it. null when it did not wait. |

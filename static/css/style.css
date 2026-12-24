@@ -964,3 +964,16 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .stats-tip span { color: var(--bs-secondary-color); }
 .stats-figure { font-variant-numeric: tabular-nums; }
 .stats-days { max-height: 20rem; overflow-y: auto; }
+
+/* The Layout screen (static/js/layout.js). What is inside the preview is
+   layout.css. */
+.layout-frame { overflow: hidden; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius); background: var(--app-nested); }
+.layout-chosen { flex: none; width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: var(--bs-border-radius-sm); }
+.layout-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: 0.4rem; max-height: 18rem; overflow-y: auto; }
+.layout-shelf[hidden] { display: none; }
+.layout-shelf > :is(p, .btn) { grid-column: 1 / -1; }
+.layout-thumb { padding: 0; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius-sm); overflow: hidden; background: none; }
+.layout-thumb img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+@media (min-width: 992px) {
+	.layout-settings { position: sticky; top: calc(var(--app-navbar-height) + 1rem); max-height: calc(100vh - var(--app-navbar-height) - 2rem); overflow-y: auto; }
+}

@@ -37,7 +37,7 @@ from app.core import encryption
 from app.core.db import BUCKET_BLOGS , BUCKET_PGP_KEYS , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
 from app.core.error_codes import CODE_CONFLICT , CODE_INVALID , CODE_NOT_FOUND , Coded
 from app.models import RestoreGoneError , blogs , deleted_long_ago , from_iso , mark_deleted , post_text , to_iso , unmark_deleted , users , utc_now
-from app.models import pgp_keys , reads
+from app.models import layouts , pgp_keys , reads
 from app.models.user_data import CLASH_SKIP , CopyOptions , IDMap , PartReport , name_key , register_user_data
 from app.models.users import User
 
@@ -661,7 +661,8 @@ class PublicIndex:
 	# An old blog name, and the name it redirects to.
 	moved: dict[ str , str ] = field( default_factory=dict )
 	listed: list[ tuple[ Shelf , Post ] ] = field( default_factory=list )
-	# The images in a post readers may open, with whose post it is: an image is
+	# The images in a post readers may open, or in a blog's published layout,
+	# with whose it is: an image is
 	# only shown when it is that author's own file. No other file is reachable.
 	images: dict[ str , set[ int ] ] = field( default_factory=dict )
 	# Public signing keys, by fingerprint, of the accounts with a blog; and the
@@ -686,6 +687,8 @@ def public_index( store: Store ) -> PublicIndex:
 			if user is None or user.disabled:
 				continue
 			shelf = Shelf( blogs.Blog.from_record( record ) , user.display_name )
+			for image in layouts.image_ids( shelf.blog.layout_live ) if shelf.blog.layout_live else ():
+				index.images.setdefault( image , set() ).add( user.id )
 			by_user[ user.id ] = index.shelves[ shelf.blog.name ] = shelf
 			for old in shelf.blog.old_names:
 				index.moved[ old ] = shelf.blog.name

@@ -49,13 +49,14 @@ NOINDEX = { "x-robots-tag": "noindex, nofollow" }
 
 
 def static_files( root: Path ) -> dict[ str , Path ]:
-	"""Everything served under /static/. The renderer, the look of a post and
-	KaTeX are the editor's own copies, so a post looks the same in both."""
+	"""Everything served under /static/. The renderer, the stylesheets and
+	KaTeX are the editor's own copies, so a page looks the same in both."""
 	own = root / "website" / "static"
 	shared = root / "static"
 	files = { path.name: path for path in own.iterdir() if path.is_file() }
 	files[ "md.js" ] = shared / "js" / "md.js"
 	files[ "post.css" ] = shared / "css" / "post.css"
+	files[ "site.css" ] = shared / "css" / "site.css"
 	katex = shared / "vendor" / "katex"
 	for path in katex.rglob( "*" ):
 		if path.is_file():

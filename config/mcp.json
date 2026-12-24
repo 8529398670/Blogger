@@ -2793,6 +2793,24 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": true,
+        "title": "Your blog's layout"
+      },
+      "description": "The blocks your blog's page is made of, and its look: the draft, which readers do not see until it is published.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_blog_layout",
+      "route": "GET /api/blog/layout",
+      "title": "Your blog's layout"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
         "title": "Your signing key"
       },
       "description": "The public half of the PGP key your posts are signed with.",
@@ -3180,6 +3198,32 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
+        "title": "Publish your blog's layout"
+      },
+      "description": "Makes the draft what readers see. Its pictures can then be seen by anyone.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "description": "The revision you read. Answers 409, with the current one, if the layout changed since.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "publish_blog_layout",
+      "route": "POST /api/blog/layout/publish",
+      "title": "Publish your blog's layout"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
         "title": "Publish a post, or its latest edits"
       },
       "description": "Makes the working copy what readers get, now or from opens_at. Edits after that need publishing again, before the date too. A private post is still only yours to read.",
@@ -3340,6 +3384,32 @@
         "destructiveHint": true,
         "openWorldHint": false,
         "readOnlyHint": false,
+        "title": "Drop unpublished layout changes"
+      },
+      "description": "Puts the draft back to what readers see.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "description": "The revision you read. Answers 409, with the current one, if the layout changed since.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "revert_blog_layout",
+      "route": "POST /api/blog/layout/revert",
+      "title": "Drop unpublished layout changes"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
         "title": "Drop unpublished edits"
       },
       "description": "Puts the working copy back to what readers see.",
@@ -3457,6 +3527,238 @@
       "name": "revoke_my_session_bulk",
       "route": "POST /api/bulk/account/sessions/revoke",
       "title": "Sign out one of your devices, for many at once"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Save your blog's layout"
+      },
+      "description": "Replaces the draft. Readers see none of it until it is published.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "layout": {
+            "description": "All of it: this replaces the draft.",
+            "properties": {
+              "blocks": {
+                "items": {
+                  "properties": {
+                    "align": {
+                      "default": "left",
+                      "description": "title: where its words go.",
+                      "enum": [
+                        "left",
+                        "center"
+                      ],
+                      "type": "string"
+                    },
+                    "alt": {
+                      "description": "banner, title, image: What the picture shows, for someone who cannot see it.",
+                      "maxLength": 300,
+                      "type": "string"
+                    },
+                    "area": {
+                      "default": "main",
+                      "description": "A banner is always in top, the posts always in main.",
+                      "enum": [
+                        "top",
+                        "main",
+                        "side",
+                        "bottom"
+                      ],
+                      "type": "string"
+                    },
+                    "caption": {
+                      "description": "image: words under the picture.",
+                      "maxLength": 500,
+                      "type": "string"
+                    },
+                    "columns": {
+                      "default": 3,
+                      "description": "gallery: how many side by side.",
+                      "enum": [
+                        2,
+                        3,
+                        4
+                      ],
+                      "type": "integer"
+                    },
+                    "focus": {
+                      "default": "center",
+                      "description": "banner: which part of the picture stays in view when it is cut.",
+                      "enum": [
+                        "top",
+                        "center",
+                        "bottom"
+                      ],
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "Your own name for it, unlike the others': 1-32 letters, digits, dashes and underscores.",
+                      "type": "string"
+                    },
+                    "image": {
+                      "description": "banner, title, image: The file id of one of your uploaded pictures, or empty. In a title it is a small profile picture.",
+                      "type": "string"
+                    },
+                    "link": {
+                      "description": "image: an https:// or http:// address the picture leads to.",
+                      "maxLength": 1000,
+                      "type": "string"
+                    },
+                    "pictures": {
+                      "description": "gallery: its pictures, in order.",
+                      "items": {
+                        "properties": {
+                          "alt": {
+                            "description": "What the picture shows, for someone who cannot see it.",
+                            "maxLength": 300,
+                            "type": "string"
+                          },
+                          "image": {
+                            "description": "The file id of one of your uploaded pictures, or empty.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "image"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 24,
+                      "type": "array"
+                    },
+                    "show_description": {
+                      "default": true,
+                      "description": "title: show the blog's description under it.",
+                      "type": "boolean"
+                    },
+                    "show_title": {
+                      "description": "banner: put the blog's title on it.",
+                      "type": "boolean"
+                    },
+                    "size": {
+                      "description": "banner: its height. image: its width. Empty is medium for a banner and large for an image.",
+                      "enum": [
+                        "",
+                        "small",
+                        "medium",
+                        "large"
+                      ],
+                      "type": "string"
+                    },
+                    "style": {
+                      "default": "list",
+                      "description": "posts: a list, a grid of cards, or a large picture above each.",
+                      "enum": [
+                        "list",
+                        "grid",
+                        "large"
+                      ],
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "text: Markdown, drawn like a post.",
+                      "maxLength": 10000,
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "posts is there exactly once; banner, title and tags at most once.",
+                      "enum": [
+                        "banner",
+                        "title",
+                        "image",
+                        "gallery",
+                        "text",
+                        "tags",
+                        "posts"
+                      ],
+                      "type": "string"
+                    },
+                    "wide": {
+                      "default": true,
+                      "description": "banner: as wide as the window, not the page.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              "look": {
+                "properties": {
+                  "accent": {
+                    "description": "The color of links, like #1f5fd6. Empty is the site's own.",
+                    "type": "string"
+                  },
+                  "backdrop": {
+                    "description": "A picture behind the page. The file id of one of your uploaded pictures, or empty.",
+                    "type": "string"
+                  },
+                  "background": {
+                    "description": "The page's color, like #f3efe9, made lighter or darker as needed to keep the words readable. Empty is the site's own.",
+                    "type": "string"
+                  },
+                  "font": {
+                    "description": "Empty is the site's own.",
+                    "enum": [
+                      "",
+                      "serif",
+                      "sans",
+                      "rounded",
+                      "mono"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "post_pages": {
+                "default": "look",
+                "description": "What the page of a single post takes: the banner and the look, or also the top, side and bottom areas.",
+                "enum": [
+                  "look",
+                  "whole"
+                ],
+                "type": "string"
+              },
+              "side": {
+                "default": "right",
+                "description": "Where the side area is. It is not there while it has no blocks.",
+                "enum": [
+                  "right",
+                  "left"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "blocks"
+            ],
+            "type": "object"
+          },
+          "revision": {
+            "description": "The revision you read. Answers 409, with the current one, if the layout changed since.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "layout",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "name": "save_blog_layout",
+      "route": "POST /api/blog/layout",
+      "title": "Save your blog's layout"
     },
     {
       "adminOnly": false,

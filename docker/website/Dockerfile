@@ -2,7 +2,7 @@
 
 # The public site (website/), built and started by docker/run_site.sh. It is an
 # image of its own: no database code, no settings and no key. What it shares
-# with the editor is how a post looks: the renderer, its stylesheet and KaTeX,
+# with the editor is how a page looks: the renderer, the stylesheets and KaTeX,
 # and the OpenPGP library that checks a signature.
 
 FROM python:3.14-alpine AS builder
@@ -23,7 +23,7 @@ RUN mkdir socket && chown app:app socket && chmod 700 socket
 COPY --from=builder /install /usr/local
 COPY website ./website
 COPY static/js/md.js ./static/js/
-COPY static/css/post.css ./static/css/
+COPY static/css/post.css static/css/site.css ./static/css/
 COPY static/vendor/katex ./static/vendor/katex
 COPY static/vendor/openpgp ./static/vendor/openpgp
 COPY config/language.yaml ./config/
