@@ -21,9 +21,14 @@ class BrandIcon( unittest.TestCase ):
 	def logo( self , color: str ) -> bytes:
 		return brand.picture( brand.from_settings( "Logo" , color ) , 16 )
 
-	def test_initials_replace_the_nib_only_when_set( self ) -> None:
+	def test_initials_replace_the_mark_only_when_set( self ) -> None:
 		lettered = brand.from_settings( "Blogger" , initials="B" )
 		self.assertNotEqual( brand.svg( self.made ) , brand.svg( lettered ) )
+
+	def test_the_icon_keeps_its_own_colors_until_an_accent_is_set( self ) -> None:
+		self.assertIn( brand.ICON_GROUND.encode() , brand.svg( self.made ) )
+		self.assertNotIn( self.made.accent.encode() , brand.svg( self.made ) )
+		self.assertIn( b"#112233" , brand.svg( brand.from_settings( "Blogger" , "#112233" ) ) )
 
 	def test_the_data_directory_wins_and_a_change_shows( self ) -> None:
 		drawn = self.icons.current( self.made , self.data )[ "/icon-512.png" ][ 0 ]

@@ -1,6 +1,7 @@
-"""This app's look before anyone picks a theme: one accent color and its
-icon, a pen nib in that color. With app.initials set, the icon is those
-letters instead. Go's twin is server/brand, which only has the letters.
+"""This app's look before anyone picks a theme: one accent color, and its
+icon, a charcoal paragraph mark on sand. With app.accent set, the icon is in
+that color instead; with app.initials set, it shows those letters. Go's twin
+is server/brand, which only has the letters.
 
 Nothing here is a file to replace. The icon, favicon.ico, the home-screen
 icons, the web manifest and /js/brand.js are all worked out from app.name,
@@ -12,7 +13,7 @@ directory, which no update touches, and every one of them shows that instead.
 static/icon.png does the same for every deployment.
 
 The accent is also the Mono theme's main color (theme.js reads it from
-/js/brand.js), so in Mono the tab icon and the buttons on the page match.
+/js/brand.js), so with app.accent set the tab icon and Mono's buttons match.
 
 Everything is drawn here, in plain Python, so the app needs no imaging
 library: the letters are Go Bold's outlines (app/core/brand_glyphs.py), filled
@@ -71,6 +72,10 @@ PALETTES = {
 }
 
 ACCENT_PATTERN = re.compile( r"#[0-9a-fA-F]{6}" )
+# The icon's own colors, used until app.accent is set.
+ICON_GROUND = "#ddd6ca"
+ICON_INK = "#25282c"
+
 INITIALS_PATTERN = re.compile( r"[A-Za-z0-9]{1,3}" )
 
 
@@ -80,13 +85,12 @@ class Brand:
 
 	name: str
 	initials: str
-	# The main color: the icon's ground and the Mono theme's accent in
-	# both modes.
+	# The main color: the Mono theme's accent in both modes.
 	accent: str
 	# app.look: style1 or style2. brand.js sets it on <html> as data-look,
 	# which style.css reads.
 	look: str
-	# The initials on the icon. Style1: the accent's own deep shade. Style2:
+	# What reads on the accent. Style1: the accent's own deep shade. Style2:
 	# white, or near-black on an accent too light for white.
 	ink: str
 	# The Mono theme's second color in light and dark mode. Style1: the
@@ -98,6 +102,10 @@ class Brand:
 	second_dark: str
 	# Whether the icon shows the initials: app.initials is set.
 	lettered: bool = False
+	# The icon's ground and the mark on it: accent and ink when app.accent is
+	# set, else the icon's own colors.
+	icon_ground: str = ICON_GROUND
+	icon_ink: str = ICON_INK
 
 	def script( self ) -> bytes:
 		"""/js/brand.js. json.dumps with the <, > and & escaped, so the name
@@ -116,6 +124,7 @@ def from_settings( name: str , accent: str = "" , initials: str = "" , look: str
 	empty means worked out from name, and the style1 look."""
 	name = name.strip()
 	look = LOOK_STYLE2 if look == LOOK_STYLE2 else LOOK_STYLE1
+	colored = bool( accent )
 	accent = ( accent or palette_accent( name , look ) ).lower()
 	lettered = bool( initials )
 	initials = ( initials or initials_of( name ) ).upper()
@@ -132,6 +141,8 @@ def from_settings( name: str , accent: str = "" , initials: str = "" , look: str
 		second=second ,
 		second_dark=second_dark ,
 		lettered=lettered ,
+		icon_ground=accent if colored else ICON_GROUND ,
+		icon_ink=ink if colored else ICON_INK ,
 	)
 
 
@@ -305,50 +316,28 @@ def _letters( initials: str ) -> Shape:
 	]
 
 
-def _nib() -> Shape:
-	"""A pen nib writing toward the lower left, with a heart for its breather
-	hole. Drawn upright around 0, 0 with its point down, then turned. The
-	holes run the other way around, so both fills leave them open."""
-	upright: Shape = [
-		# The collar.
-		( "M" , ( -118 , -400 ) ) ,
-		( "L" , ( 118 , -400 ) ) ,
-		( "L" , ( 118 , -308 ) ) ,
-		( "L" , ( -118 , -308 ) ) ,
-		# The blade.
-		( "M" , ( -118 , -262 ) ) ,
-		( "L" , ( 118 , -262 ) ) ,
-		( "C" , ( 138 , -160 , 226 , -90 , 226 , 10 ) ) ,
-		( "C" , ( 226 , 150 , 90 , 290 , 0 , 430 ) ) ,
-		( "C" , ( -90 , 290 , -226 , 150 , -226 , 10 ) ) ,
-		( "C" , ( -226 , -90 , -138 , -160 , -118 , -262 ) ) ,
-		# The heart, and the slit from it to the point.
-		( "M" , ( 0 , -62 ) ) ,
-		( "C" , ( -28 , -122 , -112 , -108 , -112 , -34 ) ) ,
-		( "C" , ( -112 , 26 , -50 , 58 , -17 , 98 ) ) ,
-		( "L" , ( -17 , 404 ) ) ,
-		( "L" , ( 0 , 430 ) ) ,
-		( "L" , ( 17 , 404 ) ) ,
-		( "L" , ( 17 , 98 ) ) ,
-		( "C" , ( 50 , 58 , 112 , 26 , 112 , -34 ) ) ,
-		( "C" , ( 112 , -108 , 28 , -122 , 0 , -62 ) ) ,
-	]
-	turn = math.radians( 40 )
-	cos , sin = math.cos( turn ) , math.sin( turn )
-	middle = CANVAS / 2
+def _pilcrow() -> Shape:
+	"""A paragraph mark: a solid bowl, a bar across the top and two stems."""
 	return [
-		( op , tuple(
-			value
-			for at in range( 0 , len( points ) , 2 )
-			for value in ( middle + points[ at ] * cos - points[ at + 1 ] * sin , middle + points[ at ] * sin + points[ at + 1 ] * cos )
-		) )
-		for op , points in upright
+		( "M" , ( 470 , 170 ) ) ,
+		( "L" , ( 760 , 170 ) ) ,
+		( "L" , ( 760 , 280 ) ) ,
+		( "L" , ( 705 , 280 ) ) ,
+		( "L" , ( 705 , 830 ) ) ,
+		( "L" , ( 595 , 830 ) ) ,
+		( "L" , ( 595 , 280 ) ) ,
+		( "L" , ( 545 , 280 ) ) ,
+		( "L" , ( 545 , 830 ) ) ,
+		( "L" , ( 435 , 830 ) ) ,
+		( "L" , ( 435 , 587 ) ) ,
+		( "C" , ( 334 , 570 , 260 , 482 , 260 , 380 ) ) ,
+		( "C" , ( 260 , 264 , 354 , 170 , 470 , 170 ) ) ,
 	]
 
 
 def _mark( brand: Brand ) -> Shape:
-	"""What is on the icon: the nib, or the letters app.initials asks for."""
-	return _letters( brand.initials ) if brand.lettered else _nib()
+	"""What is on the icon: the paragraph mark, or the letters app.initials asks for."""
+	return _letters( brand.initials ) if brand.lettered else _pilcrow()
 
 
 def _d( shape: Shape ) -> str:
@@ -528,15 +517,15 @@ def svg( brand: Brand ) -> bytes:
 	"""The icon as an SVG document."""
 	return (
 		f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CANVAS} {CANVAS}">'
-		f'<path fill="{brand.accent}" d="{_d(_background(True))}"/>'
-		f'<path fill="{brand.ink}" d="{_d(_mark(brand))}"/></svg>\n'
+		f'<path fill="{brand.icon_ground}" d="{_d(_background(True))}"/>'
+		f'<path fill="{brand.icon_ink}" d="{_d(_mark(brand))}"/></svg>\n'
 	).encode()
 
 
 def picture( brand: Brand , size: int , rounded: bool = True ) -> bytes:
 	"""The icon as a PNG, size pixels square. rounded False fills the
 	whole square, for the home-screen icon."""
-	layers = [ ( _background( rounded ) , brand.accent ) , ( _mark( brand ) , brand.ink ) ]
+	layers = [ ( _background( rounded ) , brand.icon_ground ) , ( _mark( brand ) , brand.icon_ink ) ]
 	return png( _render( layers , size ) , size )
 
 

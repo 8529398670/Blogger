@@ -67,13 +67,13 @@ app:
   # One line on what this app is for, shown on the About screen. [live]
   description: ""
 
-  # The app's color: its icon, and the main color of the Mono theme. Empty
-  # picks one of app.look's colors from app.name, the same one every time;
-  # set #rrggbb to choose. [live]
+  # The main color of the Mono theme, and of the icon once set. Empty picks one
+  # of app.look's colors from app.name, the same one every time, and leaves the
+  # icon charcoal on sand; set #rrggbb to choose. [live]
   accent: ""
 
   # Letters for the app's icon, one to three of A-Z or digits. Empty shows a
-  # pen nib. To use a logo on this machine only, put a square icon.png (512px
+  # paragraph mark. To use a logo on this machine only, put a square icon.png (512px
   # or larger) in the data directory. [live]
   initials: ""
 
