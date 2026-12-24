@@ -27,5 +27,5 @@ COPY static/vendor/katex ./static/vendor/katex
 COPY config/language.yaml ./config/
 RUN python -m compileall -q website
 USER app
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 CMD ["python", "-m", "website", "health"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 CMD ["python", "-m", "website", "health"]
 ENTRYPOINT ["python", "-u", "-m", "website", "--listen", "0.0.0.0:8070"]

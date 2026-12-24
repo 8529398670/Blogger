@@ -112,7 +112,7 @@ USER app
 # `python -m app health` reads the same config.yaml for the port and asks
 # /api/health, which touches nothing -- so a slow database query can never get
 # a healthy container killed.
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD ["python", "-m", "app", "health"]
 
 # -u: unbuffered, so the first-run login link reaches `docker logs` the
