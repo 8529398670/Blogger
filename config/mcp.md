@@ -1765,7 +1765,7 @@ Set your blog's name, title or description, or whether readers see view counts. 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `description` | string or null | no | at most 500 characters |  |
-| `name` | string or null | no |  | 2-40 lowercase letters, digits and dashes. The old name redirects to the new one. |
+| `name` | string or null | no |  | 2-40 lowercase letters, digits and dashes, or empty for the owner's blog to be the site's front page. The old name redirects to the new one. |
 | `show_views` | boolean or null | no |  | Whether readers see how often the blog and its posts were viewed. |
 | `title` | string or null | no | at most 120 characters |  |
 

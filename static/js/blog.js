@@ -16,6 +16,8 @@ const Blog = {
 	fill( blog ) {
 		this.saved = blog;
 		Dom.get( "blog-name" ).value = blog.name;
+		Dom.get( "blog-name" ).required = !blog.may_be_root;
+		Dom.show( Dom.get( "blog-root-help" ) , blog.may_be_root );
 		Dom.get( "blog-title" ).value = blog.title;
 		Dom.get( "blog-description" ).value = blog.description;
 		Dom.get( "blog-show-views" ).checked = blog.show_views;

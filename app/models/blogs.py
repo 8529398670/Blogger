@@ -4,6 +4,10 @@ The record is keyed by the account's id. An account that has never saved its
 blog's settings or published has no record yet: blog_of answers what it would
 get, and ensure_tx writes that down the first time something needs it.
 
+The owner's blog may have no name (ROOT): it is then at / itself, and its posts
+at /<link>. No other blog can have the name of one of those links, nor one of
+those posts the name of a blog.
+
 A blog that changes its name keeps the old one, so links to it still arrive
 (find_tx), and nobody else can take it.
 """
@@ -14,15 +18,16 @@ import threading
 from dataclasses import dataclass , field
 from typing import Any
 
-from app.core.db import BUCKET_BLOGS , BUCKET_USERS , Record , Store , Transaction
+from app.core.db import BUCKET_BLOGS , BUCKET_POSTS , BUCKET_USERS , Record , Store , Transaction
 from app.core.error_codes import CODE_CONFLICT , CODE_INVALID , Coded
 from app.models import to_iso , utc_now
 from app.models.post_text import slug_from
 from app.models.user_data import CopyOptions , IDMap , PartReport , register_user_data
-from app.models.users import User
+from app.models.users import User , owner_id_tx
 
 NAME = re.compile( r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])" )
 NAME_RULE = "a blog's name is 2-40 lowercase letters, digits and dashes, and starts and ends with a letter or digit"
+ROOT = ""
 TITLE_MAX = 120
 DESCRIPTION_MAX = 500
 OLD_NAMES_MAX = 10
@@ -89,20 +94,48 @@ class Blog:
 		)
 
 
-def _names_taken( tx: Transaction , besides: int ) -> set[ str ]:
+def at_root_tx( tx: Transaction , user_id: int ) -> bool:
+	record = tx.get( BUCKET_BLOGS , user_id )
+	return record is not None and record[ "name" ] == ROOT
+
+
+def names_taken_tx( tx: Transaction , besides: int ) -> set[ str ]:
+	"""Every first part of an address that is not the account's to use."""
 	taken = set( RESERVED )
 	for _ , record in tx.all( BUCKET_BLOGS ):
 		if record[ "user_id" ] != besides:
 			taken.add( record[ "name" ] )
 			taken.update( record.get( "old_names" ) or [] )
+			if record[ "name" ] == ROOT:
+				taken.update( _links_tx( tx , record[ "user_id" ] ) )
 	return taken
+
+
+def _links_tx( tx: Transaction , user_id: int ) -> set[ str ]:
+	"""The links of an account's posts, old ones too."""
+	links: set[ str ] = set()
+	for _ , record in tx.all( BUCKET_POSTS ):
+		if record[ "user_id" ] == user_id and record.get( "deleted_at" ) is None:
+			links.update( [ record.get( "link" ) or "" , *( record.get( "old_links" ) or [] ) ] )
+	links.discard( "" )
+	return links
+
+
+def _check_root_tx( tx: Transaction , user_id: int ) -> None:
+	if owner_id_tx( tx ) != user_id:
+		raise Coded( 400 , CODE_INVALID , "only the owner's blog can have an empty address" )
+	if any( record[ "name" ] == ROOT and record[ "user_id" ] != user_id for _ , record in tx.all( BUCKET_BLOGS ) ):
+		raise Coded( 409 , CODE_CONFLICT , "another blog already has the empty address" )
+	both = sorted( _links_tx( tx , user_id ) & names_taken_tx( tx , user_id ) )
+	if both:
+		raise Coded( 409 , CODE_CONFLICT , f"one of your posts has the link \"{both[ 0 ]}\", which is another blog's address or one of the site's own; change that link first" )
 
 
 def _free_name( tx: Transaction , user_id: int , wanted: str ) -> str:
 	base = slug_from( wanted , 34 )
 	if len( base ) < 2:
 		base = f"blog-{user_id}"
-	taken = _names_taken( tx , user_id )
+	taken = names_taken_tx( tx , user_id )
 	name , number = base , 1
 	while name in taken:
 		number += 1
@@ -140,9 +173,11 @@ def save( store: Store , user_id: int , name: str | None , title: str | None , d
 	with store.transaction() as tx:
 		blog = ensure_tx( tx , user_id )
 		if name is not None and name != blog.name:
-			if not NAME.fullmatch( name ):
+			if name == ROOT:
+				_check_root_tx( tx , user_id )
+			elif not NAME.fullmatch( name ):
 				raise Coded( 400 , CODE_INVALID , NAME_RULE )
-			if name in _names_taken( tx , user_id ):
+			elif name in names_taken_tx( tx , user_id ):
 				raise Coded( 409 , CODE_CONFLICT , "that blog name is taken" )
 			blog.old_names = [ old for old in [ blog.name , *blog.old_names ] if old != name ][ :OLD_NAMES_MAX ]
 			blog.name = name
@@ -169,7 +204,7 @@ def _add( tx: Transaction , to_user: User , record: dict[ str , Any ] ) -> PartR
 	name , title , description = ( str( record.get( key ) or "" ) for key in ( "name" , "title" , "description" ) )
 	made = Blog(
 		user_id=to_user.id ,
-		name=_free_name( tx , to_user.id , name ) ,
+		name=_free_name( tx , to_user.id , name or to_user.display_name ) ,
 		title=title[ :TITLE_MAX ] or to_user.display_name ,
 		description=description[ :DESCRIPTION_MAX ] ,
 		created_at=to_iso( utc_now() ) or "" ,

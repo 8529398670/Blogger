@@ -1836,7 +1836,7 @@
       "ReadingBlog": {
         "properties": {
           "name": {
-            "description": "Empty for the site's home page.",
+            "description": "Empty for the site's home page, which has no title either, and for the owner's blog when it is the front page.",
             "type": "string"
           },
           "seconds": {
@@ -9381,8 +9381,12 @@
                     "description": {
                       "type": "string"
                     },
+                    "may_be_root": {
+                      "description": "Whether name may be empty: only the owner's.",
+                      "type": "boolean"
+                    },
                     "name": {
-                      "description": "Its address on the public site: /<name>.",
+                      "description": "Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>.",
                       "type": "string"
                     },
                     "show_views": {
@@ -9403,6 +9407,7 @@
                   },
                   "required": [
                     "description",
+                    "may_be_root",
                     "name",
                     "show_views",
                     "site_url",
@@ -9459,7 +9464,7 @@
                     ]
                   },
                   "name": {
-                    "description": "2-40 lowercase letters, digits and dashes. The old name redirects to the new one.",
+                    "description": "2-40 lowercase letters, digits and dashes, or empty for the owner's blog to be the site's front page. The old name redirects to the new one.",
                     "type": [
                       "string",
                       "null"
@@ -9495,8 +9500,12 @@
                     "description": {
                       "type": "string"
                     },
+                    "may_be_root": {
+                      "description": "Whether name may be empty: only the owner's.",
+                      "type": "boolean"
+                    },
                     "name": {
-                      "description": "Its address on the public site: /<name>.",
+                      "description": "Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>.",
                       "type": "string"
                     },
                     "show_views": {
@@ -9517,6 +9526,7 @@
                   },
                   "required": [
                     "description",
+                    "may_be_root",
                     "name",
                     "show_views",
                     "site_url",

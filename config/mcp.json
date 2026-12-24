@@ -4001,7 +4001,7 @@
             ]
           },
           "name": {
-            "description": "2-40 lowercase letters, digits and dashes. The old name redirects to the new one.",
+            "description": "2-40 lowercase letters, digits and dashes, or empty for the owner's blog to be the site's front page. The old name redirects to the new one.",
             "type": [
               "string",
               "null"

@@ -53,6 +53,11 @@ VISITOR = re.compile( r"[0-9a-f]{32}" )
 REPORT_MAX = 2048
 
 
+# What the site calls the blog with no name (blogs.ROOT) when it asks for it. No
+# name can be it.
+ROOT = "-"
+
+
 class Missing( Exception ):
 	"""Not there, or not for readers. The answer does not say which."""
 
@@ -172,7 +177,10 @@ class Shop:
 		return { "posts": [ _card( store , *pair ) for pair in shown ] , "page": page , "more": start + size < len( pairs ) }
 
 	def home( self , page: int , size: int ) -> dict[ str , Any ]:
+		"""Every blog's posts, or the blog that has no name of its own."""
 		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
+			if blogs.ROOT in index.shelves:
+				return self.blog_of( store , index , blogs.ROOT , "" , page , size )
 			return self.listing( store , index.listed , page , size )
 
 		try:
@@ -190,17 +198,17 @@ class Shop:
 		return found
 
 	def blog( self , name: str , tag: str , page: int , size: int ) -> dict[ str , Any ]:
-		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
-			if name in index.moved:
-				return { "moved": { "blog": index.moved[ name ] } }
-			shelf = self.shelf( index , name )
-			shown = [ post for post in shelf.listed if not tag or tag.lower() in ( each.lower() for each in post.live.tags ) ]  # type: ignore[union-attr]
-			if tag and not shown:
-				raise Missing()
-			views = reads.views( store , shelf.blog.user_id ) if shelf.blog.show_views else None
-			return { "blog": { **_blog( shelf ) , "views": views } , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
+		return self.reading( lambda store , index: self.blog_of( store , index , name , tag , page , size ) )
 
-		return self.reading( answer )
+	def blog_of( self , store: Store , index: posts.PublicIndex , name: str , tag: str , page: int , size: int ) -> dict[ str , Any ]:
+		if name in index.moved:
+			return { "moved": { "blog": index.moved[ name ] } }
+		shelf = self.shelf( index , name )
+		shown = [ post for post in shelf.listed if not tag or tag.lower() in ( each.lower() for each in post.live.tags ) ]  # type: ignore[union-attr]
+		if tag and not shown:
+			raise Missing()
+		views = reads.views( store , shelf.blog.user_id ) if shelf.blog.show_views else None
+		return { "blog": { **_blog( shelf ) , "views": views } , "tag": tag , **self.listing( store , [ ( shelf , post ) for post in shown ] , page , size ) }
 
 	def post( self , name: str , link: str ) -> dict[ str , Any ]:
 		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
@@ -239,7 +247,8 @@ class Shop:
 		def answer( store: Store , index: posts.PublicIndex ) -> dict[ str , Any ]:
 			user_id , post_id = reads.HOME , ""
 			if name:
-				shelf = self.shelf( index , index.moved.get( name , name ) )
+				named = blogs.ROOT if name == ROOT else name
+				shelf = self.shelf( index , index.moved.get( named , named ) )
 				user_id = shelf.blog.user_id
 				if link:
 					post = shelf.by_link.get( link ) or shelf.by_link.get( shelf.moved.get( link , "" ) )
@@ -334,6 +343,11 @@ def _page( request: Request ) -> int:
 	return int( raw )
 
 
+def _name( request: Request ) -> str:
+	name = request.path_params[ "name" ]
+	return blogs.ROOT if name == ROOT else name
+
+
 def _size( request: Request ) -> int:
 	return FEED_SIZE if request.query_params.get( "feed" ) == "1" else PAGE_SIZE
 
@@ -359,13 +373,13 @@ def build( manager: instances.Manager , settings: Holder ) -> Starlette:
 		return await answer( shop.home , _page( request ) , _size( request ) )
 
 	async def blog( request: Request ) -> Response:
-		return await answer( shop.blog , request.path_params[ "name" ] , request.query_params.get( "tag" , "" ) , _page( request ) , _size( request ) )
+		return await answer( shop.blog , _name( request ) , request.query_params.get( "tag" , "" ) , _page( request ) , _size( request ) )
 
 	async def post( request: Request ) -> Response:
-		return await answer( shop.post , request.path_params[ "name" ] , request.path_params[ "link" ] )
+		return await answer( shop.post , _name( request ) , request.path_params[ "link" ] )
 
 	async def key( request: Request ) -> Response:
-		return await answer( shop.key , request.path_params[ "name" ] , request.query_params.get( "fingerprint" , "" ).upper() )
+		return await answer( shop.key , _name( request ) , request.query_params.get( "fingerprint" , "" ).upper() )
 
 	async def read( request: Request ) -> Response:
 		try:

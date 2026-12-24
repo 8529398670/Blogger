@@ -88,7 +88,7 @@ const Stats = {
 	rows() {
 		const site = this.data.blogs !== undefined;
 		const rows = site
-			? this.data.blogs.map( ( blog ) => ( { ...blog , title: blog.name === "" ? I18n.get( "stats.home" ) : blog.title } ) )
+			? this.data.blogs.map( ( blog ) => ( { ...blog , title: blog.name === "" && blog.title === "" ? I18n.get( "stats.home" ) : blog.title } ) )
 			: this.data.posts.map( ( post ) => ( { ...post , title: post.title || I18n.get( "posts.untitled" ) } ) );
 		if ( !site && this.data.front.visitors > 0 ) rows.push( { ...this.data.front , id: "" , title: I18n.get( "stats.front" ) } );
 		rows.forEach( ( row ) => { row.each = this.each( row ); } );

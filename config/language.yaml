@@ -960,6 +960,7 @@ blog:
   description_label: "Description"
   name_label: "Address"
   name_help: "Lowercase letters, digits and dashes. Your old address keeps leading here."
+  root_help: "Leave it empty to make your blog the front page of the site, in place of the list of everyone's posts."
   show_views_label: "Show total views to readers"
   show_views_help: "On each post, and for the whole blog on its page. A post can say otherwise on its Write screen."
 

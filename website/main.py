@@ -19,7 +19,7 @@ from starlette.routing import Route
 
 from website import feeds
 from website.guard import REPORTS , Counter , Guard
-from website.pages import Pages , blog_path
+from website.pages import ROOT , Pages , blog_home , blog_path , tag_path
 from website.source import Away , Missing , Source
 
 
@@ -77,26 +77,42 @@ def build( root: Path , source: Source ) -> Starlette:
 	def page_of( request: Request ) -> str:
 		return request.query_params.get( "page" , "" )[ :8 ]
 
+	def name_of( request: Request ) -> str:
+		name = request.path_params.get( "name" )
+		if name == ROOT:
+			raise Missing()
+		return name or ROOT
+
 	async def home( request: Request ) -> Response:
-		return HTMLResponse( pages.home( await ask( "home" , page=page_of( request ) ) ) )
+		found = await ask( "home" , page=page_of( request ) )
+		return HTMLResponse( pages.blog( found ) if "blog" in found else pages.home( found ) )
 
 	async def blog( request: Request ) -> Response:
-		name , tag = request.path_params[ "name" ] , request.path_params.get( "tag" , "" )
+		name , tag = name_of( request ) , request.path_params.get( "tag" , "" )
 		found = await ask( "blogs" , name , tag=tag , page=page_of( request ) )
 		if "moved" in found:
-			suffix = request.url.path.split( "/" , 2 )[ 2: ]
-			return RedirectResponse( "/".join( [ blog_path( found[ "moved" ][ "blog" ] ) , *suffix ] ) , 301 )
+			moved = found[ "moved" ][ "blog" ]
+			return RedirectResponse( tag_path( moved , tag ) if tag else blog_home( moved ) , 301 )
 		return HTMLResponse( pages.blog( found ) )
 
+	async def blog_or_post( request: Request ) -> Response:
+		"""A blog, or a post on the blog that has no name. No two share one
+		(app/models/blogs.py)."""
+		try:
+			return await blog( request )
+		except Missing:
+			request.path_params[ "link" ] = request.path_params.pop( "name" )
+			return await post( request )
+
 	async def post( request: Request ) -> Response:
-		found = await ask( "blogs" , request.path_params[ "name" ] , request.path_params[ "link" ] )
+		found = await ask( "blogs" , name_of( request ) , request.path_params[ "link" ] )
 		if "moved" in found:
 			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}" , 301 )
 		return HTMLResponse( pages.post( found ) , headers=None if found[ "post" ][ "listed" ] else NOINDEX )
 
 	async def signed_file( request: Request ) -> Response:
 		"""The words a signature is of, or the signature, as files gpg takes."""
-		name , ( link , _ , kind ) = request.path_params[ "name" ] , request.path_params[ "file" ].rpartition( "." )
+		name , ( link , _ , kind ) = name_of( request ) , request.path_params[ "file" ].rpartition( "." )
 		found = await ask( "blogs" , name , link )
 		if "moved" in found:
 			return RedirectResponse( f"{blog_path( found[ 'moved' ][ 'blog' ] )}/{found[ 'moved' ][ 'link' ]}.{kind}" , 301 )
@@ -108,7 +124,7 @@ def build( root: Path , source: Source ) -> Starlette:
 		return Response( found[ "signed" ][ "signature" ] + "\n" , media_type="application/pgp-signature" , headers={ **headers , "content-disposition": f'attachment; filename="{link}.asc"' } )
 
 	async def blog_key( request: Request ) -> Response:
-		found = await ask( "keys" , request.path_params[ "name" ] , fingerprint=request.query_params.get( "fingerprint" , "" )[ :64 ] )
+		found = await ask( "keys" , name_of( request ) , fingerprint=request.query_params.get( "fingerprint" , "" )[ :64 ] )
 		if "moved" in found:
 			return RedirectResponse( blog_path( found[ "moved" ][ "blog" ] ) + "/key.asc" , 301 )
 		return Response( found[ "public_key" ] + "\n" , media_type="application/pgp-keys" , headers={ "content-disposition": f'attachment; filename="{found[ "fingerprint" ]}.asc"' } )
@@ -118,16 +134,21 @@ def build( root: Path , source: Source ) -> Starlette:
 		own = f"{site}{home.rstrip( '/' )}/feed.xml"
 		return Response( feeds.rss( title , description , site + home , own , site , found[ "posts" ] ) , media_type="application/rss+xml" )
 
+	def feed_of( found: dict[ str , Any ] ) -> Response:
+		about = found[ "blog" ]
+		return feed( about[ "title" ] or about[ "author" ] , about[ "description" ] , blog_home( about[ "name" ] ) , found )
+
 	async def site_feed( _request: Request ) -> Response:
 		found = await ask( "home" , feed="1" )
+		if "blog" in found:
+			return feed_of( found )
 		return feed( found[ "site" ][ "title" ] , found[ "site" ][ "description" ] , "/" , found )
 
 	async def blog_feed( request: Request ) -> Response:
 		found = await ask( "blogs" , request.path_params[ "name" ] , feed="1" )
 		if "moved" in found:
 			return RedirectResponse( blog_path( found[ "moved" ][ "blog" ] ) + "/feed.xml" , 301 )
-		about = found[ "blog" ]
-		return feed( about[ "title" ] or about[ "author" ] , about[ "description" ] , blog_path( about[ "name" ] ) , found )
+		return feed_of( found )
 
 	async def sitemap( _request: Request ) -> Response:
 		found = await ask( "sitemap" )
@@ -200,7 +221,11 @@ def build( root: Path , source: Source ) -> Starlette:
 		( "/media/{file_id}" , media ) ,
 		( "/static/{path:path}" , static ) ,
 		( "/settings/visits" , visits ) ,
-		( "/{name}" , blog ) ,
+		# The blog with no name, whose posts are at /<link>.
+		( "/tag/{tag}" , blog ) ,
+		( "/key.asc" , blog_key ) ,
+		( "/{file:signed_file}" , signed_file ) ,
+		( "/{name}" , blog_or_post ) ,
 		( "/{name}/feed.xml" , blog_feed ) ,
 		( "/{name}/tag/{tag}" , blog ) ,
 		( "/{name}/key.asc" , blog_key ) ,

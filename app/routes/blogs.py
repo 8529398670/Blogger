@@ -11,12 +11,14 @@ from app.apidocs import Request as RequestType
 from app.core.logs import KIND_ADMIN
 from app.core.security import actor_from
 from app.models import blogs as models
+from app.models.users import get_owner_id
 from app.routes.helpers import get_config , get_store
 from app.routes.logs import audit
 
 
 class Blog( Reply ):
-	name: Annotated[ str , Meta( description="Its address on the public site: /<name>." ) ]
+	name: Annotated[ str , Meta( description="Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>." ) ]
+	may_be_root: Annotated[ bool , Meta( description="Whether name may be empty: only the owner's." ) ]
 	title: str
 	description: str
 	show_views: Annotated[ bool , Meta( description="Whether readers see how often the blog and its posts were viewed. A post can say otherwise." ) ]
@@ -26,7 +28,7 @@ class Blog( Reply ):
 
 def _row( request: Request , blog: models.Blog ) -> Blog:
 	site = get_config( request ).website.public_url
-	return Blog( name=blog.name , title=blog.title , description=blog.description , show_views=blog.show_views , url=f"{site}/{blog.name}" , site_url=site )
+	return Blog( name=blog.name , may_be_root=get_owner_id( get_store( request ) ) == blog.user_id , title=blog.title , description=blog.description , show_views=blog.show_views , url=f"{site}/{blog.name}" , site_url=site )
 
 
 @route(
@@ -40,7 +42,7 @@ def get_blog( request: Request ) -> Blog:
 
 
 class SaveBlog( RequestType ):
-	name: Annotated[ str | None , Meta( description="2-40 lowercase letters, digits and dashes. The old name redirects to the new one." ) ] = None
+	name: Annotated[ str | None , Meta( description="2-40 lowercase letters, digits and dashes, or empty for the owner's blog to be the site's front page. The old name redirects to the new one." ) ] = None
 	title: Annotated[ str , Meta( max_length=models.TITLE_MAX ) ] | None = None
 	description: Annotated[ str , Meta( max_length=models.DESCRIPTION_MAX ) ] | None = None
 	show_views: Annotated[ bool | None , Meta( description="Whether readers see how often the blog and its posts were viewed." ) ] = None

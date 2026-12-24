@@ -274,6 +274,9 @@ def _links_taken( tx: Transaction , post: Post ) -> set[ str ]:
 		if record[ "user_id" ] == post.user_id and record[ "id" ] != post.id and record.get( "deleted_at" ) is None:
 			taken.add( record.get( "link" , "" ) )
 			taken.update( record.get( "old_links" ) or [] )
+	if blogs.at_root_tx( tx , post.user_id ):
+		# Its links are beside the other blogs' names.
+		taken |= blogs.names_taken_tx( tx , post.user_id )
 	taken.discard( "" )
 	return taken
 
@@ -686,6 +689,8 @@ def public_index( store: Store ) -> PublicIndex:
 			by_user[ user.id ] = index.shelves[ shelf.blog.name ] = shelf
 			for old in shelf.blog.old_names:
 				index.moved[ old ] = shelf.blog.name
+		for name in index.shelves:
+			index.moved.pop( name , None )
 		for _ , record in tx.all( BUCKET_PGP_KEYS ):
 			key , owner = pgp_keys.SigningKey.from_record( record ) , by_user.get( record[ "user_id" ] )
 			if owner is None:

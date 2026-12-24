@@ -38,7 +38,7 @@ class ReadingPost( Reading ):
 
 class ReadingBlog( Reading ):
 	api_name: ClassVar[ str ] = "ReadingBlog"
-	name: Annotated[ str , Meta( description="Empty for the site's home page." ) ]
+	name: Annotated[ str , Meta( description="Empty for the site's home page, which has no title either, and for the owner's blog when it is the front page." ) ]
 	title: str
 
 

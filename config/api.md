@@ -576,7 +576,8 @@ Your blog's name, title, description, address, and whether readers see view coun
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `description` | string | yes |  |  |
-| `name` | string | yes |  | Its address on the public site: /<name>. |
+| `may_be_root` | boolean | yes |  | Whether name may be empty: only the owner's. |
+| `name` | string | yes |  | Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>. |
 | `show_views` | boolean | yes |  | Whether readers see how often the blog and its posts were viewed. A post can say otherwise. |
 | `site_url` | string | yes |  | The public site's own address (website.public_url). |
 | `title` | string | yes |  |  |
@@ -600,7 +601,7 @@ Set your blog's name, title or description, or whether readers see view counts. 
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `description` | string or null | no | at most 500 characters |  |
-| `name` | string or null | no |  | 2-40 lowercase letters, digits and dashes. The old name redirects to the new one. |
+| `name` | string or null | no |  | 2-40 lowercase letters, digits and dashes, or empty for the owner's blog to be the site's front page. The old name redirects to the new one. |
 | `show_views` | boolean or null | no |  | Whether readers see how often the blog and its posts were viewed. |
 | `title` | string or null | no | at most 120 characters |  |
 
@@ -609,7 +610,8 @@ Set your blog's name, title or description, or whether readers see view counts. 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `description` | string | yes |  |  |
-| `name` | string | yes |  | Its address on the public site: /<name>. |
+| `may_be_root` | boolean | yes |  | Whether name may be empty: only the owner's. |
+| `name` | string | yes |  | Its address on the public site: /<name>. Empty is the site's own front page, with posts at /<link>. |
 | `show_views` | boolean | yes |  | Whether readers see how often the blog and its posts were viewed. A post can say otherwise. |
 | `site_url` | string | yes |  | The public site's own address (website.public_url). |
 | `title` | string | yes |  |  |
@@ -5973,7 +5975,7 @@ One of these:
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `name` | string | yes |  | Empty for the site's home page. |
+| `name` | string | yes |  | Empty for the site's home page, which has no title either, and for the owner's blog when it is the front page. |
 | `seconds` | integer | yes |  | Active reading, all visitors together: the page was visible, and touched in the last minute. |
 | `title` | string | yes |  |  |
 | `views` | integer | yes |  | Pages opened. Coming back within 30 minutes is the same view. |

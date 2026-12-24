@@ -796,6 +796,8 @@ def current() -> tuple[ File , Path , bool ]:
 
 _IMAGE = re.compile( r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$" )
 _CONTAINER = re.compile( r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$" )
+# instances.new_iid: base64url, so - and _ too.
+_INSTANCE_ID = re.compile( r"[A-Za-z0-9_-]{12}" )
 _RESTART = re.compile( r"^(no|always|unless-stopped|on-failure(:[0-9]+)?)$" )
 _SIZE = re.compile( r"^[0-9]+[bkmgBKMG]?$" )
 _CPUS = re.compile( r"^[0-9]+(\.[0-9]+)?$" )
@@ -986,7 +988,7 @@ def validate( file: File ) -> list[ str ]:
 	)
 	check( len( website.title ) <= 120 , "website.title must be 120 characters or fewer" )
 	check( len( website.description ) <= 500 , "website.description must be 500 characters or fewer" )
-	check( website.instance == "" or website.instance.isalnum() , "website.instance must be empty or an instance's id" )
+	check( website.instance == "" or bool( _INSTANCE_ID.fullmatch( website.instance ) ) , "website.instance must be empty or an instance's id" )
 
 	instances = file.instances
 	check( instances.purge_after_days >= 1 , f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}" )

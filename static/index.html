@@ -392,7 +392,9 @@
 						<a href="/posts" class="btn btn-sm btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> <span data-i18n="nav.posts"></span></a>
 						<div id="write-badges" class="d-flex flex-wrap gap-1"></div>
 						<span id="write-status" class="small text-body-secondary" role="status"></span>
-						<div class="d-flex align-items-center gap-2 ms-auto">
+						<div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
+							<button id="write-delete" type="button" class="btn btn-sm btn-outline-danger" data-write data-i18n="posts.delete_button" hidden></button>
+							<button id="write-unpublish" type="button" class="btn btn-sm btn-outline-secondary" data-write data-i18n="write.unpublish" hidden></button>
 							<a id="write-view" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" data-i18n="posts.view_button" hidden></a>
 							<button id="write-schedule" type="button" class="btn btn-sm btn-outline-secondary" data-write data-i18n="write.schedule" hidden></button>
 							<button id="write-publish" type="button" class="btn btn-sm btn-primary" data-write><span id="write-publish-label"></span></button>
@@ -496,9 +498,11 @@
 									<p id="write-tags-help" class="form-text mb-0" data-i18n="write.tags_help"></p>
 								</div>
 							</section>
-							<section class="card">
-								<div class="card-body">
+							<details class="card card-collapse">
+								<summary class="card-header">
 									<h3 class="card-title" data-i18n="timing.heading"></h3>
+								</summary>
+								<div class="card-body">
 									<p id="timing-now" class="small" hidden></p>
 									<form id="timing-form" class="vstack gap-3" autocomplete="off" data-write>
 										<div>
@@ -527,7 +531,7 @@
 										</div>
 									</form>
 								</div>
-							</section>
+							</details>
 							<section id="write-views-box" class="card" data-write hidden>
 								<div class="card-body">
 									<h3 class="card-title" data-i18n="write.views_heading"></h3>
@@ -551,9 +555,7 @@
 							</section>
 							<div class="d-flex flex-wrap gap-2" data-write>
 								<button id="write-now" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.now" hidden></button>
-								<button id="write-unpublish" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.unpublish" hidden></button>
 								<button id="write-revert" type="button" class="btn btn-sm btn-outline-secondary" data-i18n="write.revert" hidden></button>
-								<button id="write-delete" type="button" class="btn btn-sm btn-outline-danger" data-i18n="posts.delete_button" hidden></button>
 							</div>
 						</div>
 					</div>
@@ -576,9 +578,10 @@
 									<label for="blog-name" class="form-label" data-i18n="blog.name_label"></label>
 									<div class="input-group">
 										<span id="blog-address" class="input-group-text d-none d-sm-flex"></span>
-										<input id="blog-name" class="form-control" minlength="2" maxlength="40" required autocapitalize="none" spellcheck="false" aria-describedby="blog-name-help" />
+										<input id="blog-name" class="form-control" minlength="2" maxlength="40" required autocapitalize="none" spellcheck="false" aria-describedby="blog-name-help blog-root-help" />
 									</div>
 									<p id="blog-name-help" class="form-text mb-0" data-i18n="blog.name_help"></p>
+									<p id="blog-root-help" class="form-text mb-0" data-i18n="blog.root_help" hidden></p>
 								</div>
 								<div class="form-check mb-3">
 									<input id="blog-show-views" class="form-check-input" type="checkbox" aria-describedby="blog-show-views-help" />

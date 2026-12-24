@@ -9,6 +9,8 @@ from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import escape , quoteattr
 
+from website.pages import blog_path
+
 # What XML 1.0 has no way to write.
 _UNWRITABLE = re.compile( "[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]" )
 
@@ -18,7 +20,7 @@ def text( value: str ) -> str:
 
 
 def post_url( site: str , post: dict[ str , Any ] ) -> str:
-	return f"{site}/{quote( post[ 'blog' ] , safe='' )}/{quote( post[ 'link' ] , safe='' )}"
+	return f"{site}{blog_path( post[ 'blog' ] )}/{quote( post[ 'link' ] , safe='' )}"
 
 
 def rss( title: str , description: str , home: str , own: str , site: str , posts: list[ dict[ str , Any ] ] ) -> str:
@@ -41,7 +43,7 @@ def rss( title: str , description: str , home: str , own: str , site: str , post
 
 def sitemap( site: str , blogs: list[ str ] , posts: list[ dict[ str , Any ] ] ) -> str:
 	urls = [ f"<url><loc>{text( site )}/</loc></url>" ]
-	urls += [ f"<url><loc>{text( site )}/{quote( name , safe='' )}</loc></url>" for name in blogs ]
+	urls += [ f"<url><loc>{text( site )}{blog_path( name )}</loc></url>" for name in blogs if name ]
 	urls += [ f"<url><loc>{text( post_url( site , post ) )}</loc><lastmod>{text( post[ 'updated_at' ] )}</lastmod></url>" for post in posts ]
 	return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{"".join( urls[ :50000 ] )}</urlset>\n'
 

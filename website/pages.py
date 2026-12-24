@@ -18,8 +18,17 @@ def e( value: object ) -> str:
 	return escape( str( value ) , quote=True )
 
 
+# What the editor is asked for to get the blog with no name, at / itself.
+ROOT = "-"
+
+
 def blog_path( name: str ) -> str:
-	return "/" + quote( name , safe="" )
+	"""What a blog's other addresses start with: empty for the one at /."""
+	return "/" + quote( name , safe="" ) if name else ""
+
+
+def blog_home( name: str ) -> str:
+	return blog_path( name ) or "/"
 
 
 def post_path( post: dict[ str , Any ] ) -> str:
@@ -116,7 +125,7 @@ class Pages:
 
 	def card( self , post: dict[ str , Any ] , whose: bool ) -> str:
 		"""One post on a list: whose=True says which blog it is on."""
-		by = f' · <a href="{e( blog_path( post[ "blog" ] ) )}">{e( post[ "blog_title" ] or post[ "author" ] )}</a>' if whose else ""
+		by = f' · <a href="{e( blog_home( post[ "blog" ] ) )}">{e( post[ "blog_title" ] or post[ "author" ] )}</a>' if whose else ""
 		start = f'<div class="post raw" data-markdown>{e( post[ "lead" ] )}</div>' if post[ "lead" ] else f"<p>{e( post[ 'excerpt' ] )}</p>"
 		image = f'<a class="thumb" href="{e( post_path( post ) )}" tabindex="-1" aria-hidden="true"><img src="/media/{e( post[ "image" ] )}" alt="" loading="lazy"></a>' if post[ "image" ] else ""
 		return (
@@ -143,7 +152,7 @@ class Pages:
 
 	def blog( self , found: dict[ str , Any ] ) -> str:
 		site , blog , tag = found[ "site" ] , found[ "blog" ] , found[ "tag" ]
-		home = blog_path( blog[ "name" ] )
+		home = blog_home( blog[ "name" ] )
 		title = blog[ "title" ] or blog[ "author" ]
 		path = tag_path( blog[ "name" ] , tag ) if tag else home
 		if tag:
@@ -154,7 +163,7 @@ class Pages:
 			intro = f'<header class="intro"><h1>{e( title )}</h1>{about}{seen}{self.tags( blog[ "name" ] , [ each[ "name" ] for each in blog[ "tags" ][ :20 ] ] )}</header>'
 		return self.page(
 			site , f"{tag} · {title}" if tag else title , intro + self.listing( found , False , path ) ,
-			path=path , description=blog[ "description" ] , listed=found[ "page" ] == 1 and bool( found[ "posts" ] ) , feed=f"{home}/feed.xml" , reads=( blog[ "name" ] , "" ) ,
+			path=path , description=blog[ "description" ] , listed=found[ "page" ] == 1 and bool( found[ "posts" ] ) , feed=f"{blog_path( blog[ 'name' ] )}/feed.xml" , reads=( blog[ "name" ] or ROOT , "" ) ,
 		)
 
 	def signature( self , post: dict[ str , Any ] , signed: dict[ str , str ] | None ) -> str:
@@ -193,7 +202,7 @@ class Pages:
 		if around[ "newer" ]:
 			turn += f'<a class="next" rel="next" href="{e( home )}/{e( around[ "newer" ][ "link" ] )}"><small>{self.w( "newer" )}</small><span data-formulas>{e( around[ "newer" ][ "title" ] ) or self.w( "untitled" )}</span></a>'
 		main = (
-			f'<article><header class="post-head"><p class="meta"><a href="{e( home )}">{e( title )}</a></p><h1>{self.heading( post )}</h1>'
+			f'<article><header class="post-head"><p class="meta"><a href="{e( home or "/" )}">{e( title )}</a></p><h1>{self.heading( post )}</h1>'
 			f'<p class="meta">{e( post[ "author" ] )} · {self.when( post[ "published_at" ] )}{updated}{seen}</p>{note}</header>'
 			f'<div class="post raw" data-markdown>{e( post[ "body" ] )}</div>{self.tags( post[ "blog" ] , post[ "tags" ] )}{self.signature( post , found[ "signed" ] )}</article>'
 			+ ( f'<nav class="turn" aria-label="{self.w( "more_posts" )}">{turn}</nav>' if turn else "" )
@@ -201,7 +210,7 @@ class Pages:
 		dates = f'<meta property="article:published_time" content="{e( post[ "published_at" ] )}"><meta name="author" content="{e( post[ "author" ] )}">'
 		return self.page(
 			site , post[ "title" ] or self.words[ "untitled" ] , main ,
-			path=post_path( post ) , description=post[ "excerpt" ] , listed=post[ "listed" ] , kind="article" , image=post[ "image" ] , feed=f"{home}/feed.xml" , extra=dates , reads=( post[ "blog" ] , post[ "link" ] ) ,
+			path=post_path( post ) , description=post[ "excerpt" ] , listed=post[ "listed" ] , kind="article" , image=post[ "image" ] , feed=f"{home}/feed.xml" , extra=dates , reads=( post[ "blog" ] or ROOT , post[ "link" ] ) ,
 		)
 
 	def visits( self , site: dict[ str , Any ] ) -> str:

@@ -2,7 +2,11 @@
 
 A small blog server. People write in a WYSIWYG editor that understands plain
 text, Markdown, and KaTeX with mhchem. Everyone with an account has one blog, at
-`/<blog-name>` on the public site.
+`/<blog-name>` on the public site. The owner can leave theirs empty: it is then the
+front page, with its posts at `/<link>`.
+
+The public site shows one instance's blogs. With several active, name it in
+`website.instance` in `config/config.yaml`; until then the site shows nothing.
 
 ## Who can read a post
 

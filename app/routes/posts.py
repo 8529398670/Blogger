@@ -95,7 +95,8 @@ def _fields( post: models.Post , home: str , views: int ) -> dict[ str , Any ]:
 def _home( request: Request ) -> str:
 	"""The address of the caller's blog, which a post's link goes after."""
 	blog = blogs.blog_of( get_store( request ) , actor_from( request ).user )
-	return f"{get_config( request ).website.public_url}/{blog.name}"
+	site = get_config( request ).website.public_url
+	return f"{site}/{blog.name}" if blog.name else site
 
 
 def _full( request: Request , post: models.Post ) -> Post:
