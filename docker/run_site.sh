@@ -22,8 +22,11 @@ if [ "$website_enabled" != "true" ]; then
 	exit 0
 fi
 
-echo "Building ${website_container}..."
-docker build --file docker/website/Dockerfile --tag "${website_container}:latest" .
+# The image docker/ship.sh sent for this commit, or else a build of its own.
+if ! use_shipped_extra site "${website_container}:latest"; then
+	echo "Building ${website_container}..."
+	docker build --file docker/website/Dockerfile --tag "${website_container}:latest" .
+fi
 
 if [ -n "$( docker ps -a -q --filter "name=^${website_container}\$" )" ]; then
 	docker rm -f "$website_container" >/dev/null
@@ -46,6 +49,7 @@ docker run -d \
 for _ in $( seq 1 30 ); do
 	if docker exec "$website_container" python -m website health >/dev/null 2>&1; then
 		echo "Ready: http://127.0.0.1:${website_port}"
+		prune_shipped_images site
 		exit 0
 	fi
 	sleep 1
